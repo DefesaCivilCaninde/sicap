@@ -24,7 +24,6 @@ const supabase = (() => {
     const payload = response.status === 204 ? null : await response.json().catch(() => null);
     if (!response.ok) {
       const message = response.status === 401 ? "A sessão expirou ou o acesso está incorreto. Entre novamente."
-        : payload?.code === "P0002" && path.endsWith("/link_sicap_profile") ? "Crie a conta individual no Supabase Auth antes de vinculá-la."
         : payload?.code === "23505" ? "Já existe um cadastro ou agendamento com esses dados."
         : payload?.code === "23514" && path.endsWith("/deliveries") ? "Vincule o pipeiro à comunidade antes de agendar."
         : "O Supabase recusou a operação. Confira os dados ou as permissões da conta.";
@@ -48,6 +47,21 @@ const supabase = (() => {
   }
 
   return {
+    async consult(profile, identifier, vehiclePlate, passcode) {
+      let response;
+      try {
+        response = await fetch("/api/consulta", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ profile, identifier, vehicle_plate: vehiclePlate, passcode })
+        });
+      } catch {
+        throw new Error("Não foi possível conectar ao SICAP. Verifique sua conexão.");
+      }
+      const data = await response.json().catch(() => null);
+      if (!response.ok || data?.role !== profile) throw new Error(data?.error || "Consulta indisponível.");
+      return { ...data, deliveries: data.deliveries.map(item => formatDelivery(item, item.driver, item.community)) };
+    },
     async login(email, password, role) {
       const auth = await request("/auth/v1/token?grant_type=password", { method: "POST", body: { email, password } });
       if (!auth?.access_token) throw new Error("Confira o e-mail e a senha.");
@@ -56,14 +70,6 @@ const supabase = (() => {
         throw new Error("Esta conta não tem acesso administrativo ao SICAP.");
       }
       return auth.access_token;
-    },
-    async loadProfile(token, role) {
-      const profile = await request("/rest/v1/rpc/read_sicap_profile", { method: "POST", token, body: {} });
-      if (profile?.role !== role) throw new Error("A conta não está vinculada a um cadastro ativo neste perfil.");
-      return {
-        ...profile,
-        deliveries: profile.deliveries.map(item => formatDelivery(item, item.driver, item.community))
-      };
     },
     logout: token => request("/auth/v1/logout?scope=local", { method: "POST", token }),
     async load(token) {

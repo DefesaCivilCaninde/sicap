@@ -21,7 +21,6 @@ const dateFilter = $("#data");
 const assignmentSearch = $("#assignment-search");
 const routeSearch = $("#route-search");
 const adminTabs = Array.from($("#admin-tabs").querySelectorAll('[role="tab"]'));
-const profileLinkForms = [];
 let session;
 let db;
 
@@ -53,10 +52,8 @@ const fields = {
   driver: [["phone", "Telefone com DDD", "tel", "tel", 20], ["plate", "Placa do caminhão-pipa", "text", "text", 8]],
   admin: [["username", demo ? "Usuário" : "E-mail", demo ? "text" : "email", demo ? "text" : "email", 254]]
 };
-const emailField = ["username", "E-mail", "email", "email", 254];
-
 function renderCredentials() {
-  const selectedFields = demo ? fields[login.elements.role.value] : [emailField];
+  const selectedFields = fields[login.elements.role.value];
   const controls = selectedFields.map(([name, title, type, inputMode, maxLength]) => {
     const label = document.createElement("label");
     const input = document.createElement("input");
@@ -73,8 +70,8 @@ function selectProfile(role) {
   login.elements.role.value = role;
   const password = login.elements.password;
   password.value = "";
-  password.inputMode = demo && role === "pointer" ? "numeric" : "text";
-  if (demo && role === "pointer") {
+  password.inputMode = role === "pointer" ? "numeric" : "text";
+  if (role === "pointer") {
     password.setAttribute("pattern", "[0-9]{6}");
     password.setAttribute("maxlength", "6");
   } else {
@@ -89,7 +86,7 @@ function selectProfile(role) {
   login.hidden = false;
   $("#switch-admin").textContent = administrative ? "Voltar à consulta" : "Acesso administrativo";
   $("#consult-heading").textContent = role === "driver" ? "Consulta do pipeiro" : "Consulta do apontador";
-  $("#consult-copy").textContent = !demo ? "Entre com o e-mail e a senha da sua conta SICAP." : role === "driver"
+  $("#consult-copy").textContent = role === "driver"
     ? "Acesse suas carradas com o telefone e a placa cadastrados."
     : "Acesse a programação da sua comunidade com o Cartão G-Pipa.";
   for (const button of document.querySelectorAll("[data-profile]")) {
@@ -151,17 +148,18 @@ login.addEventListener("submit", async event => {
   let token;
   try {
     if (!demo) {
-      token = await supabase.login(values.username.trim(), password, role);
       if (role === "admin") {
+        token = await supabase.login(values.username.trim(), password, role);
         db = await supabase.load(token);
         account = { name: "Administração" };
       } else {
-        db = await supabase.loadProfile(token, role);
+        const identifier = role === "pointer" ? values.card.trim() : digits(values.phone);
+        db = await supabase.consult(role, identifier, role === "driver" ? plate(values.plate) : null, password);
         account = { name: db.name, id: db.id };
       }
       if (login.elements.role.value !== role) {
         db = undefined;
-        void supabase.logout(token).catch(() => {});
+        if (token) void supabase.logout(token).catch(() => {});
         return;
       }
     } else account = {
@@ -319,10 +317,6 @@ function refreshAdmin() {
   $("#driver-list").replaceChildren(...driverRows);
   fillOptions(assignment.elements.driver, db.drivers, "Selecione o pipeiro");
   fillOptions(schedule.elements.community, db.communities, "Selecione a comunidade");
-  for (const { form, role } of profileLinkForms) {
-    const options = role === "pointer" ? db.communities : db.drivers;
-    fillOptions(form.elements.target, options, role === "pointer" ? "Selecione a comunidade" : "Selecione o pipeiro");
-  }
   renderAssignments();
   renderSchedulingDrivers();
 }
@@ -658,22 +652,5 @@ else {
   $("#example").hidden = true;
   $("#environment").textContent = "Ambiente de testes.";
   $("#dashboard-environment").textContent = "Ambiente de testes conectado ao Supabase. Use dados fictícios.";
-  for (const [area, role, title, targetLabel] of [
-    ["#area-communities", "pointer", "Vincular conta do apontador", "Comunidade"],
-    ["#area-drivers", "driver", "Vincular conta do pipeiro", "Pipeiro"]
-  ]) {
-    const card = $("#profile-link-template").content.cloneNode(true);
-    card.querySelector("h3").textContent = title;
-    card.querySelector("label span").textContent = targetLabel;
-    const form = card.querySelector("form");
-    profileLinkForms.push({ form, role });
-    register(form, undefined, async (token, values) => {
-      await supabase.write("rpc/link_sicap_profile", token, {
-        profile: role, target_id: Number(values.target), account_email: values.email.trim()
-      });
-      return "Conta vinculada.";
-    });
-    $(area).append(card);
-  }
   selectProfile("admin");
 }
