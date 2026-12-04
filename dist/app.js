@@ -21,6 +21,7 @@ const dateFilter = $("#data");
 const assignmentSearch = $("#assignment-search");
 const routeSearch = $("#route-search");
 const adminTabs = Array.from($("#admin-tabs").querySelectorAll('[role="tab"]'));
+const profileLinkForms = [];
 let session;
 let db;
 
@@ -52,9 +53,11 @@ const fields = {
   driver: [["phone", "Telefone com DDD", "tel", "tel", 20], ["plate", "Placa do caminhão-pipa", "text", "text", 8]],
   admin: [["username", demo ? "Usuário" : "E-mail", demo ? "text" : "email", demo ? "text" : "email", 254]]
 };
+const emailField = ["username", "E-mail", "email", "email", 254];
 
 function renderCredentials() {
-  const controls = fields[login.elements.role.value].map(([name, title, type, inputMode, maxLength]) => {
+  const selectedFields = demo ? fields[login.elements.role.value] : [emailField];
+  const controls = selectedFields.map(([name, title, type, inputMode, maxLength]) => {
     const label = document.createElement("label");
     const input = document.createElement("input");
     Object.assign(input, { name, type, inputMode, maxLength, required: true, autocomplete: name === "phone" ? "tel" : "username" });
@@ -70,8 +73,8 @@ function selectProfile(role) {
   login.elements.role.value = role;
   const password = login.elements.password;
   password.value = "";
-  password.inputMode = role === "pointer" ? "numeric" : "text";
-  if (role === "pointer") {
+  password.inputMode = demo && role === "pointer" ? "numeric" : "text";
+  if (demo && role === "pointer") {
     password.setAttribute("pattern", "[0-9]{6}");
     password.setAttribute("maxlength", "6");
   } else {
@@ -83,10 +86,10 @@ function selectProfile(role) {
   $("#consult-intro").hidden = administrative;
   $("#admin-intro").hidden = !administrative;
   $("#login-submit").textContent = administrative ? "Entrar no SICAP" : "Consultar";
-  login.hidden = !demo && !administrative;
+  login.hidden = false;
   $("#switch-admin").textContent = administrative ? "Voltar à consulta" : "Acesso administrativo";
   $("#consult-heading").textContent = role === "driver" ? "Consulta do pipeiro" : "Consulta do apontador";
-  $("#consult-copy").textContent = !demo ? "A consulta de carradas por este perfil ainda não está disponível neste ambiente." : role === "driver"
+  $("#consult-copy").textContent = !demo ? "Entre com o e-mail e a senha da sua conta SICAP." : role === "driver"
     ? "Acesse suas carradas com o telefone e a placa cadastrados."
     : "Acesse a programação da sua comunidade com o Cartão G-Pipa.";
   for (const button of document.querySelectorAll("[data-profile]")) {
@@ -141,17 +144,26 @@ login.addEventListener("submit", async event => {
   event.preventDefault();
   const values = Object.fromEntries(new FormData(login));
   const { role, password } = values;
-  if (!demo && role !== "admin") return;
   const submit = $("#login-submit");
   if (submit.disabled) return;
   submit.disabled = true;
   let account;
   let token;
   try {
-    if (!demo && role === "admin") {
-      token = await supabase.login(values.username.trim(), password);
-      db = await supabase.load(token);
-      account = { name: "Administração" };
+    if (!demo) {
+      token = await supabase.login(values.username.trim(), password, role);
+      if (role === "admin") {
+        db = await supabase.load(token);
+        account = { name: "Administração" };
+      } else {
+        db = await supabase.loadProfile(token, role);
+        account = { name: db.name, id: db.id };
+      }
+      if (login.elements.role.value !== role) {
+        db = undefined;
+        void supabase.logout(token).catch(() => {});
+        return;
+      }
     } else account = {
     pointer: () => db.communities.find(item => (!item.status || item.status === "active") && /^[0-9]{6}$/.test(password) && item.card === values.card.trim() && item.cpfPrefix === password),
     driver: () => db.drivers.find(item => item.phone === digits(values.phone) && item.plate === plate(values.plate) && namePassword(firstName(item.name)) === namePassword(password)),
@@ -307,6 +319,10 @@ function refreshAdmin() {
   $("#driver-list").replaceChildren(...driverRows);
   fillOptions(assignment.elements.driver, db.drivers, "Selecione o pipeiro");
   fillOptions(schedule.elements.community, db.communities, "Selecione a comunidade");
+  for (const { form, role } of profileLinkForms) {
+    const options = role === "pointer" ? db.communities : db.drivers;
+    fillOptions(form.elements.target, options, role === "pointer" ? "Selecione a comunidade" : "Selecione o pipeiro");
+  }
   renderAssignments();
   renderSchedulingDrivers();
 }
@@ -541,13 +557,19 @@ function renderProfile() {
     return;
   }
   const driverIds = new Set(db.deliveries.filter(item => item.community === session.id).map(item => item.driver));
-  const drivers = db.drivers.filter(driver => driverIds.has(driver.id) || driver.communities.includes(session.id));
+  const drivers = demo ? db.drivers.filter(driver => driverIds.has(driver.id) || driver.communities.includes(session.id)) : db.drivers;
   const contacts = drivers.map(driver => {
     const item = document.createElement("li");
     const phone = digits(driver.phone);
     const display = phone.replace(/^(\d{2})(\d{4,5})(\d{4})$/, "($1) $2-$3");
     item.append(driver.name + " · ");
-    item.append(display);
+    if (demo) item.append(display);
+    else {
+      const link = document.createElement("a");
+      link.href = "tel:+55" + phone;
+      link.textContent = display;
+      item.append(link);
+    }
     return item;
   });
   if (!contacts.length) {
@@ -562,7 +584,7 @@ function renderRoute() {
   if (session?.role !== "driver") return;
   const driver = db.drivers.find(item => item.id === session.id);
   const deliveries = db.deliveries.filter(item => item.driver === session.id);
-  const assigned = db.communities.filter(item => driver.communities.includes(item.id));
+  const assigned = demo ? db.communities.filter(item => driver.communities.includes(item.id)) : db.communities.filter(item => item.assigned);
   $("#route-counts").replaceChildren(
     profileFact("Comunidades vinculadas", assigned.length),
     profileFact("Carradas programadas", deliveries.length)
@@ -636,5 +658,22 @@ else {
   $("#example").hidden = true;
   $("#environment").textContent = "Ambiente de testes.";
   $("#dashboard-environment").textContent = "Ambiente de testes conectado ao Supabase. Use dados fictícios.";
+  for (const [area, role, title, targetLabel] of [
+    ["#area-communities", "pointer", "Vincular conta do apontador", "Comunidade"],
+    ["#area-drivers", "driver", "Vincular conta do pipeiro", "Pipeiro"]
+  ]) {
+    const card = $("#profile-link-template").content.cloneNode(true);
+    card.querySelector("h3").textContent = title;
+    card.querySelector("label span").textContent = targetLabel;
+    const form = card.querySelector("form");
+    profileLinkForms.push({ form, role });
+    register(form, undefined, async (token, values) => {
+      await supabase.write("rpc/link_sicap_profile", token, {
+        profile: role, target_id: Number(values.target), account_email: values.email.trim()
+      });
+      return "Conta vinculada.";
+    });
+    $(area).append(card);
+  }
   selectProfile("admin");
 }

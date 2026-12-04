@@ -24,6 +24,7 @@ const supabase = (() => {
     const payload = response.status === 204 ? null : await response.json().catch(() => null);
     if (!response.ok) {
       const message = response.status === 401 ? "A sessão expirou ou o acesso está incorreto. Entre novamente."
+        : payload?.code === "P0002" && path.endsWith("/link_sicap_profile") ? "Crie a conta individual no Supabase Auth antes de vinculá-la."
         : payload?.code === "23505" ? "Já existe um cadastro ou agendamento com esses dados."
         : payload?.code === "23514" && path.endsWith("/deliveries") ? "Vincule o pipeiro à comunidade antes de agendar."
         : "O Supabase recusou a operação. Confira os dados ou as permissões da conta.";
@@ -41,13 +42,28 @@ const supabase = (() => {
     }
   }
 
+  function formatDelivery(item, driver = item.driver_id, community = item.community_id) {
+    const time = new Date(item.scheduled_at);
+    return { driver, community, date: dateFormatter.format(time), hour: clock.format(time) };
+  }
+
   return {
-    async login(email, password) {
+    async login(email, password, role) {
       const auth = await request("/auth/v1/token?grant_type=password", { method: "POST", body: { email, password } });
-      if (auth?.user?.app_metadata?.sicap_role !== "admin" || !auth.access_token) {
+      if (!auth?.access_token) throw new Error("Confira o e-mail e a senha.");
+      if (role === "admin" && auth.user?.app_metadata?.sicap_role !== "admin") {
+        void request("/auth/v1/logout?scope=local", { method: "POST", token: auth.access_token }).catch(() => {});
         throw new Error("Esta conta não tem acesso administrativo ao SICAP.");
       }
       return auth.access_token;
+    },
+    async loadProfile(token, role) {
+      const profile = await request("/rest/v1/rpc/read_sicap_profile", { method: "POST", token, body: {} });
+      if (profile?.role !== role) throw new Error("A conta não está vinculada a um cadastro ativo neste perfil.");
+      return {
+        ...profile,
+        deliveries: profile.deliveries.map(item => formatDelivery(item, item.driver, item.community))
+      };
     },
     logout: token => request("/auth/v1/logout?scope=local", { method: "POST", token }),
     async load(token) {
@@ -63,10 +79,7 @@ const supabase = (() => {
       return {
         communities,
         drivers: Array.from(byDriver.values()),
-        deliveries: deliveries.filter(item => byDriver.has(item.driver_id) && communityIds.has(item.community_id)).map(item => {
-          const time = new Date(item.scheduled_at);
-          return { driver: item.driver_id, community: item.community_id, date: dateFormatter.format(time), hour: clock.format(time) };
-        })
+        deliveries: deliveries.filter(item => byDriver.has(item.driver_id) && communityIds.has(item.community_id)).map(item => formatDelivery(item))
       };
     },
     write: (table, token, body) => request("/rest/v1/" + table, { method: "POST", token, body }),
