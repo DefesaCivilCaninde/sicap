@@ -14,6 +14,8 @@ const dateLabel = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "sho
 const login = $("#login-form");
 const assignment = $("#assignment-form");
 const schedule = $("#delivery-form");
+const communityForm = $("#community-form");
+const driverForm = $("#driver-form");
 const search = $("#busca");
 const dateFilter = $("#data");
 const adminTabs = Array.from($("#admin-tabs").querySelectorAll('[role="tab"]'));
@@ -200,6 +202,8 @@ $("#logout").addEventListener("click", () => {
     form.reset();
     form.querySelector(".form-message").textContent = "";
   }
+  resetRecordForm(communityForm);
+  resetRecordForm(driverForm);
   $("#login").hidden = false;
   renderCredentials();
   $("#credentials input").focus();
@@ -242,7 +246,7 @@ function refreshAdmin() {
     details.className = "community-summary";
     const card = community.card_suffix || community.card;
     details.textContent = [community.contact_name, community.gcda_number && "GCDA " + community.gcda_number, card && "Usuário " + card].filter(Boolean).join(" · ");
-    row.append(name, status, details);
+    row.append(name, status, editButton(communityForm, community), details);
     return row;
   });
   if (!rows.length) {
@@ -251,10 +255,82 @@ function refreshAdmin() {
     rows.push(empty);
   }
   $("#community-list").replaceChildren(...rows);
+  const driverRows = db.drivers.map(driver => {
+    const row = document.createElement("li");
+    const name = document.createElement("strong");
+    const details = document.createElement("span");
+    name.textContent = driver.name;
+    details.className = "community-summary";
+    details.textContent = [driver.phone, driver.plate, driver.color].join(" · ");
+    row.append(name, editButton(driverForm, driver), details);
+    return row;
+  });
+  if (!driverRows.length) {
+    const empty = document.createElement("li");
+    empty.textContent = "Nenhum pipeiro cadastrado.";
+    driverRows.push(empty);
+  }
+  $("#driver-list").replaceChildren(...driverRows);
   fillOptions(assignment.elements.driver, db.drivers, "Selecione o pipeiro");
   fillOptions(schedule.elements.community, db.communities, "Selecione a comunidade");
   renderAssignments();
   renderSchedulingDrivers();
+}
+
+function setRecordMode(form, record) {
+  const editing = Boolean(record);
+  const community = form === communityForm;
+  const kind = community ? "comunidade" : "pipeiro";
+  const title = community ? "#community-form-title" : "#driver-form-title";
+  form.elements.recordId.value = record?.id ?? "";
+  $(title).textContent = (editing ? "Editar " : "Cadastrar ") + kind;
+  form.querySelector('button[type="submit"]').textContent = editing ? "Salvar alterações" : "Cadastrar " + kind;
+  form.querySelector("[data-cancel-edit]").hidden = !editing;
+  if (community) {
+    form.elements.cpfPrefix.required = !editing || !(record.card_suffix || record.cpfPrefix);
+    $("#community-password-help").textContent = form.elements.cpfPrefix.required
+      ? "Primeiros 6 dígitos do CPF, sem pontos."
+      : "Preencha somente para alterar a senha.";
+  }
+}
+
+function resetRecordForm(form) {
+  form.reset();
+  setRecordMode(form);
+}
+
+function editButton(form, record) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "edit-record";
+  button.dataset.recordId = String(record.id);
+  button.textContent = "Editar";
+  button.setAttribute("aria-label", "Editar " + record.name);
+  button.addEventListener("click", () => {
+    if (form.querySelector('button[type="submit"]').disabled) return;
+    form.reset();
+    setRecordMode(form, record);
+    const values = form === communityForm ? {
+      name: record.name, contactName: record.contact_name, gcda: record.gcda_number,
+      card: record.card_suffix || record.card, status: record.status || "active"
+    } : { name: record.name, phone: record.phone, plate: record.plate, color: record.color };
+    for (const [key, value] of Object.entries(values)) form.elements[key].value = value ?? "";
+    form.querySelector(".form-message").textContent = "";
+    form.elements.name.focus();
+  });
+  return button;
+}
+
+for (const form of [communityForm, driverForm]) {
+  form.querySelector("[data-cancel-edit]").addEventListener("click", () => {
+    if (form.querySelector('button[type="submit"]').disabled) return;
+    const list = form === communityForm ? $("#community-list") : $("#driver-list");
+    const recordId = form.elements.recordId.value;
+    resetRecordForm(form);
+    form.querySelector(".form-message").textContent = "";
+    const button = Array.from(list.querySelectorAll(".edit-record")).find(item => item.dataset.recordId === recordId);
+    (button || form.elements.name).focus();
+  });
 }
 
 assignment.elements.driver.addEventListener("change", renderAssignments);
@@ -286,7 +362,8 @@ function register(form, action, save) {
         if (session !== current) return;
         db = updated;
       }
-      if (form !== assignment) form.reset();
+      if (form === communityForm || form === driverForm) resetRecordForm(form);
+      else if (form !== assignment) form.reset();
       refreshAdmin();
       renderDeliveries();
       message.textContent = result;
@@ -309,35 +386,43 @@ function communityDetails(values) {
   if (!contact_name) throw new Error("Informe o nome do apontador.");
   if (!/^[0-9]{1,30}$/.test(values.gcda)) throw new Error("Informe o número do GCDA usando apenas dígitos.");
   if (!/^[0-9]{6}$/.test(values.card)) throw new Error("Informe os seis últimos dígitos do cartão G-Pipa.");
-  if (!/^[0-9]{6}$/.test(values.cpfPrefix)) throw new Error("Informe exatamente os seis primeiros dígitos do CPF.");
+  if ((!values.recordId || values.cpfPrefix) && !/^[0-9]{6}$/.test(values.cpfPrefix)) throw new Error("Informe exatamente os seis primeiros dígitos do CPF.");
   return { name, contact_name, gcda_number: values.gcda, card: values.card, cpfPrefix: values.cpfPrefix, status: values.status };
 }
 
-register($("#community-form"), (updated, values) => {
+register(communityForm, (updated, values) => {
   const details = communityDetails(values);
-  const existing = updated.communities.find(item => item.card === values.card);
-  if (existing && !existing.cpfPrefix && normalize(existing.name) === normalize(details.name)) {
-    Object.assign(existing, details);
-    return "Acesso do apontador atualizado.";
+  const editing = values.recordId ? updated.communities.find(item => item.id === Number(values.recordId)) : undefined;
+  if (values.recordId && !editing) throw new Error("Comunidade indisponível.");
+  if (updated.communities.some(item => item !== editing && normalize(item.name) === normalize(details.name))) throw new Error("Já existe uma comunidade com esse nome.");
+  if (updated.communities.some(item => item !== editing && item.card === details.card)) throw new Error("Esses seis dígitos já identificam outra conta.");
+  if (editing) {
+    if (!details.cpfPrefix) details.cpfPrefix = editing.cpfPrefix;
+    if (!details.cpfPrefix) throw new Error("Informe a senha para concluir o cadastro do apontador.");
+    Object.assign(editing, details);
+    return "Comunidade atualizada.";
   }
-  if (updated.communities.some(item => normalize(item.name) === normalize(details.name))) throw new Error("Já existe uma comunidade com esse nome.");
-  if (updated.communities.some(item => item.card === values.card)) throw new Error("Esses seis dígitos já identificam outra conta.");
   updated.communities.push({ id: nextId(updated.communities), ...details });
   return "Comunidade e acesso cadastrados.";
 }, async (token, values) => {
   const details = communityDetails(values);
-  await supabase.write("rpc/create_sicap_community", token, {
+  const payload = {
     community_name: details.name,
     pointer_name: details.contact_name,
     gcda: details.gcda_number,
     card_user: details.card,
-    cpf_prefix: details.cpfPrefix,
+    cpf_prefix: details.cpfPrefix || null,
     community_status: details.status
-  });
+  };
+  if (values.recordId) {
+    await supabase.write("rpc/update_sicap_community", token, { target_community: Number(values.recordId), ...payload });
+    return "Comunidade atualizada.";
+  }
+  await supabase.write("rpc/create_sicap_community", token, payload);
   return "Comunidade e acesso cadastrados.";
 });
 
-register($("#driver-form"), (updated, values) => {
+function driverDetails(values) {
   const phone = digits(values.phone);
   const vehiclePlate = plate(values.plate);
   const name = values.name.trim();
@@ -345,18 +430,27 @@ register($("#driver-form"), (updated, values) => {
   if (!name || !color) throw new Error("Preencha o nome e a cor do veículo.");
   if (!/^[1-9]\d{9,10}$/.test(phone)) throw new Error("Informe um telefone com DDD e 10 ou 11 dígitos.");
   if (!/^[A-Z]{3}\d[A-Z0-9]\d{2}$/.test(vehiclePlate)) throw new Error("Confira a placa do caminhão-pipa.");
-  if (updated.drivers.some(item => item.phone === phone && item.plate === vehiclePlate)) throw new Error("Já existe um acesso com esse telefone e placa.");
-  updated.drivers.push({ id: nextId(updated.drivers), name, phone, plate: vehiclePlate, color, communities: [] });
+  return { name, phone, plate: vehiclePlate, color };
+}
+
+register(driverForm, (updated, values) => {
+  const details = driverDetails(values);
+  const editing = values.recordId ? updated.drivers.find(item => item.id === Number(values.recordId)) : undefined;
+  if (values.recordId && !editing) throw new Error("Pipeiro indisponível.");
+  if (updated.drivers.some(item => item !== editing && item.phone === details.phone && item.plate === details.plate)) throw new Error("Já existe um acesso com esse telefone e placa.");
+  if (editing) {
+    Object.assign(editing, details);
+    return "Pipeiro atualizado.";
+  }
+  updated.drivers.push({ id: nextId(updated.drivers), ...details, communities: [] });
   return "Pipeiro cadastrado.";
 }, async (token, values) => {
-  const phone = digits(values.phone);
-  const vehiclePlate = plate(values.plate);
-  const name = values.name.trim();
-  const color = values.color.trim();
-  if (!name || !color) throw new Error("Preencha o nome e a cor do veículo.");
-  if (!/^[1-9]\d{9,10}$/.test(phone)) throw new Error("Informe um telefone com DDD e 10 ou 11 dígitos.");
-  if (!/^[A-Z]{3}\d[A-Z0-9]\d{2}$/.test(vehiclePlate)) throw new Error("Confira a placa do caminhão-pipa.");
-  await supabase.write("drivers", token, { name, phone, plate: vehiclePlate, color });
+  const details = driverDetails(values);
+  if (values.recordId) {
+    await supabase.updateDriver(token, values.recordId, details);
+    return "Pipeiro atualizado.";
+  }
+  await supabase.write("drivers", token, details);
   return "Pipeiro cadastrado.";
 });
 

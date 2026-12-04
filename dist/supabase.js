@@ -69,6 +69,12 @@ const supabase = (() => {
         })
       };
     },
-    write: (table, token, body) => request("/rest/v1/" + table, { method: "POST", token, body })
+    write: (table, token, body) => request("/rest/v1/" + table, { method: "POST", token, body }),
+    async updateDriver(token, id, body) {
+      const rows = await request("/rest/v1/drivers?id=eq." + encodeURIComponent(id) + "&select=id", {
+        method: "PATCH", token, body, headers: { Prefer: "return=representation" }
+      });
+      if (rows?.length !== 1) throw new Error("Pipeiro indisponível. Atualize a lista e tente novamente.");
+    }
   };
 })();

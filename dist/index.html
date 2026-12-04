@@ -57,28 +57,35 @@
 <button id="tab-deliveries" type="button" role="tab" aria-controls="area-deliveries" aria-selected="false" tabindex="-1">Carradas</button>
 </div>
 <section id="area-communities" role="tabpanel" aria-labelledby="tab-communities">
-<section class="panel admin-form-panel"><h3>Cadastrar comunidade</h3>
+<section class="panel admin-form-panel"><h3 id="community-form-title">Cadastrar comunidade</h3>
 <form id="community-form">
+<input type="hidden" name="recordId">
 <label>Nome da comunidade<input name="name" required maxlength="100"></label>
 <label>Nome do apontador<input name="contactName" required maxlength="100"></label>
 <label>Número do GCDA<input name="gcda" required inputmode="numeric" pattern="[0-9]{1,30}" maxlength="30"></label>
 <label>Usuário do apontador<input name="card" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" aria-describedby="community-user-help"><span id="community-user-help">Últimos 6 dígitos do cartão G-Pipa.</span></label>
 <label>Senha<input name="cpfPrefix" type="password" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="new-password" aria-describedby="community-password-help"><span id="community-password-help">Primeiros 6 dígitos do CPF, sem pontos.</span></label>
 <label>Situação<select name="status" required><option value="active">Ativa</option><option value="inactive">Inativa</option><option value="suspended">Suspensa</option></select></label>
-<button type="submit">Cadastrar comunidade</button><p class="form-message" role="status"></p>
+<div class="actions"><button type="submit">Cadastrar comunidade</button><button type="button" data-cancel-edit hidden>Cancelar edição</button></div><p class="form-message" role="status"></p>
 </form></section>
 <section class="community-directory" aria-labelledby="community-directory-title">
 <h3 id="community-directory-title">Comunidades cadastradas</h3>
 <ul id="community-list" class="community-list"></ul>
 </section></section>
-<section id="area-drivers" class="panel admin-form-panel" role="tabpanel" aria-labelledby="tab-drivers" hidden><h3>Cadastrar pipeiro</h3>
+<section id="area-drivers" role="tabpanel" aria-labelledby="tab-drivers" hidden>
+<section class="panel admin-form-panel"><h3 id="driver-form-title">Cadastrar pipeiro</h3>
 <form id="driver-form">
+<input type="hidden" name="recordId">
 <label>Nome completo<input name="name" required maxlength="100"></label>
 <label>Telefone com DDD<input name="phone" type="tel" required maxlength="20"></label>
 <label>Placa do caminhão-pipa<input name="plate" required maxlength="8" placeholder="ABC1D23"></label>
 <label>Cor do veículo<input name="color" required maxlength="40"></label>
-<button type="submit">Cadastrar pipeiro</button><p class="form-message" role="status"></p>
+<div class="actions"><button type="submit">Cadastrar pipeiro</button><button type="button" data-cancel-edit hidden>Cancelar edição</button></div><p class="form-message" role="status"></p>
 </form></section>
+<section class="community-directory" aria-labelledby="driver-directory-title">
+<h3 id="driver-directory-title">Pipeiros cadastrados</h3>
+<ul id="driver-list" class="community-list"></ul>
+</section></section>
 <section id="area-locations" class="panel admin-form-panel" role="tabpanel" aria-labelledby="tab-locations" hidden><h3>Localidades do pipeiro</h3>
 <form id="assignment-form"><label>Pipeiro<select name="driver" required></select></label>
 <fieldset><legend>Comunidades atendidas</legend><div id="communities"></div></fieldset>

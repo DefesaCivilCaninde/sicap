@@ -91,6 +91,7 @@ select {
 .community-list li { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem .75rem; background: white; border: 1px solid #dbe4ee; border-radius: .7rem; padding: .75rem 1rem; }
 .community-summary { color: var(--sicap-muted); flex-basis: 100%; }
 .community-summary:empty { display: none; }
+.edit-record { margin-left: auto; color: var(--sicap-blue); min-height: 2.75rem; }
 .community-status { font-size: .875rem; font-weight: 700; border-radius: 2rem; background: #e5f3ed; color: #155039; padding: .15rem .6rem; }
 .community-status[data-status="inactive"] { background: #edf1f6; color: #425068; }
 .community-status[data-status="suspended"] { background: #fff1e3; color: #874006; }
