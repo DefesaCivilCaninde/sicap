@@ -16,6 +16,7 @@ const assignment = $("#assignment-form");
 const schedule = $("#delivery-form");
 const search = $("#busca");
 const dateFilter = $("#data");
+const adminTabs = Array.from($("#admin-tabs").querySelectorAll('[role="tab"]'));
 let session;
 let db;
 
@@ -93,6 +94,32 @@ function selectProfile(role) {
 for (const button of document.querySelectorAll("[data-profile]")) {
   button.addEventListener("click", () => selectProfile(button.dataset.profile));
 }
+
+function activateAdminTab(activeTab) {
+  for (const tab of adminTabs) {
+    const selected = tab === activeTab;
+    tab.setAttribute("aria-selected", String(selected));
+    tab.tabIndex = selected ? 0 : -1;
+    document.getElementById(tab.getAttribute("aria-controls")).hidden = !selected;
+  }
+}
+
+for (const [index, tab] of adminTabs.entries()) {
+  tab.addEventListener("click", () => activateAdminTab(tab));
+  tab.addEventListener("keydown", event => {
+    const destinations = {
+      ArrowRight: (index + 1) % adminTabs.length,
+      ArrowLeft: (index + adminTabs.length - 1) % adminTabs.length,
+      Home: 0,
+      End: adminTabs.length - 1
+    };
+    const destination = destinations[event.key];
+    if (destination === undefined) return;
+    event.preventDefault();
+    activateAdminTab(adminTabs[destination]);
+    adminTabs[destination].focus();
+  });
+}
 $("#switch-admin").addEventListener("click", () => {
   selectProfile(login.elements.role.value === "admin" ? "pointer" : "admin");
 });
@@ -141,7 +168,18 @@ login.addEventListener("submit", async event => {
   login.elements.password.value = "";
   $("#login").hidden = true;
   $("#dashboard").hidden = false;
-  $("#admin").hidden = role !== "admin";
+  $("#admin").hidden = false;
+  $("#admin-tabs").hidden = role !== "admin";
+  $("#schedule-card").hidden = role !== "admin";
+  activateAdminTab(role === "admin" ? adminTabs[0] : adminTabs.at(-1));
+  const deliveriesArea = $("#area-deliveries");
+  if (role === "admin") {
+    deliveriesArea.setAttribute("role", "tabpanel");
+    deliveriesArea.setAttribute("aria-labelledby", "tab-deliveries");
+  } else {
+    deliveriesArea.removeAttribute("role");
+    deliveriesArea.removeAttribute("aria-labelledby");
+  }
   $("#welcome").textContent = account.name;
   if (role === "admin") refreshAdmin();
   renderDeliveries();
@@ -359,7 +397,7 @@ else {
   $("#example").hidden = true;
   $("#environment").textContent = "Ambiente de testes.";
   $("#dashboard-environment").textContent = "Ambiente de testes conectado ao Supabase. Use dados fictícios.";
-  $("#community-title").textContent = "Comunidade";
+  $("#community-title").textContent = "Cadastrar comunidade";
   for (const field of document.querySelectorAll("[data-demo-field]")) {
     field.hidden = true;
     field.querySelector("input").disabled = true;

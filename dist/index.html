@@ -50,15 +50,20 @@
 <aside class="notice" id="dashboard-environment"><strong>Ambiente de demonstração.</strong> Use somente dados fictícios. Os cadastros ficam neste navegador.</aside>
 <div class="heading"><h2 id="welcome" tabindex="-1"></h2><button id="logout">Sair</button></div>
 <section id="admin" hidden>
-<div class="admin-grid">
-<section class="panel"><h3 id="community-title">Comunidade e acesso do apontador</h3>
+<div id="admin-tabs" class="profiles admin-tabs" role="tablist" aria-label="Áreas administrativas">
+<button id="tab-communities" type="button" role="tab" aria-controls="area-communities" aria-selected="true">Comunidades</button>
+<button id="tab-drivers" type="button" role="tab" aria-controls="area-drivers" aria-selected="false" tabindex="-1">Pipeiros</button>
+<button id="tab-locations" type="button" role="tab" aria-controls="area-locations" aria-selected="false" tabindex="-1">Localidades</button>
+<button id="tab-deliveries" type="button" role="tab" aria-controls="area-deliveries" aria-selected="false" tabindex="-1">Carradas</button>
+</div>
+<section id="area-communities" class="panel admin-form-panel" role="tabpanel" aria-labelledby="tab-communities"><h3 id="community-title">Comunidade e acesso do apontador</h3>
 <form id="community-form">
 <label>Nome da comunidade<input name="name" required maxlength="100"></label>
 <label data-demo-field>Últimos 6 dígitos do cartão G-Pipa<input name="card" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6"></label>
 <label data-demo-field>6 primeiros dígitos do CPF do apontador<input name="cpfPrefix" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off"></label>
 <button type="submit">Cadastrar comunidade</button><p class="form-message" role="status"></p>
 </form></section>
-<section class="panel"><h3>Pipeiro</h3>
+<section id="area-drivers" class="panel admin-form-panel" role="tabpanel" aria-labelledby="tab-drivers" hidden><h3>Cadastrar pipeiro</h3>
 <form id="driver-form">
 <label>Nome completo<input name="name" required maxlength="100"></label>
 <label>Telefone com DDD<input name="phone" type="tel" required maxlength="20"></label>
@@ -66,11 +71,12 @@
 <label>Cor do veículo<input name="color" required maxlength="40"></label>
 <button type="submit">Cadastrar pipeiro</button><p class="form-message" role="status"></p>
 </form></section>
-<section class="panel"><h3>Localidades do pipeiro</h3>
+<section id="area-locations" class="panel admin-form-panel" role="tabpanel" aria-labelledby="tab-locations" hidden><h3>Localidades do pipeiro</h3>
 <form id="assignment-form"><label>Pipeiro<select name="driver" required></select></label>
 <fieldset><legend>Comunidades atendidas</legend><div id="communities"></div></fieldset>
 <button type="submit">Salvar localidades</button><p class="form-message" role="status"></p></form></section>
-<section class="panel"><h3>Agendar carrada</h3>
+<section id="area-deliveries" role="tabpanel" aria-labelledby="tab-deliveries" hidden>
+<section id="schedule-card" class="panel admin-form-panel"><h3>Agendar carrada</h3>
 <form id="delivery-form">
 <label>Comunidade<select name="community" required></select></label>
 <label>Pipeiro da comunidade<select name="driver" required></select></label>
@@ -78,7 +84,6 @@
 <label>Horário<input name="hour" type="time" required></label>
 <button type="submit">Agendar carrada</button><p class="form-message" role="status"></p>
 </form></section>
-</div></section>
 <section aria-labelledby="agenda">
 <div class="heading"><h2 id="agenda">Carradas agendadas</h2><output id="total" aria-live="polite"></output></div>
 <div class="filters">
@@ -86,6 +91,8 @@
 <label>Data da entrega<input id="data" type="date"></label>
 <button id="limpar" type="button">Limpar filtros</button>
 </div><div id="entregas"></div></section>
+</section>
+</section>
 </section>
 </main>
 <footer class="wrap">Defesa Civil <span>•</span> Programação de abastecimento</footer>
