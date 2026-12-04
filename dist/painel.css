@@ -92,6 +92,24 @@ select {
 .community-summary { color: var(--sicap-muted); flex-basis: 100%; }
 .community-summary:empty { display: none; }
 .edit-record { margin-left: auto; color: var(--sicap-blue); min-height: 2.75rem; }
+.selection-tools { display: flex; align-items: end; flex-wrap: wrap; gap: .5rem; margin-bottom: .75rem; }
+.selection-tools label { flex: 1 1 12rem; }
+#selection-count { display: block; font-weight: 650; margin-bottom: .45rem; }
+#communities { max-height: 19rem; overflow: auto; }
+.profile-banner { background: var(--sicap-blue); color: white; padding: clamp(1rem, 4vw, 2.2rem); border-radius: .95rem; }
+.profile-banner > p { color: #ffd9b7; font-weight: 750; }
+.profile-banner h3 { font-size: clamp(1.45rem, 4vw, 2.4rem); margin-bottom: .6rem; }
+.profile-section, #profile-panel { margin-bottom: 1.5rem; }
+.profile-section { margin-top: 1rem; }
+.profile-details, .route-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .65rem; }
+.profile-details > div { background: #edf1fa; color: var(--sicap-blue); padding: .65rem .9rem; border-radius: .6rem; }
+.profile-details span, .route-cards span { display: block; font-size: .875rem; }
+.profile-section h3 { margin: .65rem 0 .4rem; }
+.profile-section ul { margin: .4rem 0; padding-left: 1.25rem; }
+.profile-section a { color: var(--sicap-blue); }
+.route-cards { margin-top: .75rem; }
+.route-cards h4 { margin: 0 0 .4rem; }
+.route-cards section > div + div { margin-top: .3rem; }
 .community-status { font-size: .875rem; font-weight: 700; border-radius: 2rem; background: #e5f3ed; color: #155039; padding: .15rem .6rem; }
 .community-status[data-status="inactive"] { background: #edf1f6; color: #425068; }
 .community-status[data-status="suspended"] { background: #fff1e3; color: #874006; }

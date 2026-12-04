@@ -49,6 +49,20 @@
 <section id="dashboard" hidden>
 <aside class="notice" id="dashboard-environment"><strong>Ambiente de demonstração.</strong> Use somente dados fictícios. Os cadastros ficam neste navegador.</aside>
 <div class="heading"><h2 id="welcome" tabindex="-1"></h2><button id="logout">Sair</button></div>
+<section id="profile-panel" hidden aria-label="Dados do acesso">
+<div class="profile-banner"><p id="profile-role"></p><h3 id="profile-name"></h3><div id="profile-details" class="profile-details"></div></div>
+<section id="pointer-contacts" class="panel profile-section" hidden>
+<h3>Contatos</h3><ul id="driver-contacts"></ul>
+<ul><li><strong>Defesa Civil de Canindé</strong> · <a href="https://caninde.ce.gov.br/secretaria.php?sec=3">Canal da Prefeitura</a></li>
+<li><strong>Disque-denúncia da Operação Carro-Pipa</strong> · <a href="tel:08003580010">0800 358 0010</a></li></ul>
+</section>
+<section id="driver-route" class="profile-section" hidden>
+<div class="profile-details" id="route-counts"></div>
+<h3>Minhas comunidades</h3>
+<label>Buscar na rota<input id="route-search" type="search" placeholder="Nome, comunidade ou GCDA"></label>
+<div id="route-cards" class="route-cards"></div>
+</section>
+</section>
 <section id="admin" hidden>
 <div id="admin-tabs" class="profiles admin-tabs" role="tablist" aria-label="Áreas administrativas">
 <button id="tab-communities" type="button" role="tab" aria-controls="area-communities" aria-selected="true">Comunidades</button>
@@ -88,7 +102,11 @@
 </section></section>
 <section id="area-locations" class="panel admin-form-panel" role="tabpanel" aria-labelledby="tab-locations" hidden><h3>Localidades do pipeiro</h3>
 <form id="assignment-form"><label>Pipeiro<select name="driver" required></select></label>
-<fieldset><legend>Comunidades atendidas</legend><div id="communities"></div></fieldset>
+<fieldset><legend>Comunidades atendidas</legend>
+<div class="selection-tools"><label>Buscar comunidades<input id="assignment-search" type="search"></label>
+<button id="select-communities" type="button" disabled>Marcar resultados</button></div>
+<output id="selection-count" aria-live="polite"></output><div id="communities"></div>
+</fieldset>
 <button type="submit">Salvar localidades</button><p class="form-message" role="status"></p></form></section>
 <section id="area-deliveries" role="tabpanel" aria-labelledby="tab-deliveries" hidden>
 <section id="schedule-card" class="panel admin-form-panel"><h3>Agendar carrada</h3>

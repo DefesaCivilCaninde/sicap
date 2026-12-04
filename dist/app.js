@@ -18,6 +18,8 @@ const communityForm = $("#community-form");
 const driverForm = $("#driver-form");
 const search = $("#busca");
 const dateFilter = $("#data");
+const assignmentSearch = $("#assignment-search");
+const routeSearch = $("#route-search");
 const adminTabs = Array.from($("#admin-tabs").querySelectorAll('[role="tab"]'));
 let session;
 let db;
@@ -26,7 +28,7 @@ function demoData() {
   const tomorrow = new Date(dateFormatter.format(new Date()) + "T12:00:00Z");
   tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
   return {
-    communities: [{ id: 1, name: "Lagoa Nova", card: "001234", cpfPrefix: demoCpfPrefix }],
+    communities: [{ id: 1, name: "Lagoa Nova", contact_name: "Ana Pereira", gcda_number: "00042", card: "001234", cpfPrefix: demoCpfPrefix }],
     drivers: [{ id: 1, name: "João da Silva", phone: "85000000101", plate: "XXX0X01", color: "Branco", communities: [1] }],
     deliveries: [{ community: 1, driver: 1, date: tomorrow.toISOString().slice(0, 10), hour: "08:00" }]
   };
@@ -146,12 +148,12 @@ login.addEventListener("submit", async event => {
   let account;
   let token;
   try {
-    if (!demo) {
+    if (!demo && role === "admin") {
       token = await supabase.login(values.username.trim(), password);
       db = await supabase.load(token);
       account = { name: "Administração" };
     } else account = {
-    pointer: () => db.communities.find(item => /^[0-9]{6}$/.test(password) && item.card === values.card.trim() && item.cpfPrefix === password),
+    pointer: () => db.communities.find(item => (!item.status || item.status === "active") && /^[0-9]{6}$/.test(password) && item.card === values.card.trim() && item.cpfPrefix === password),
     driver: () => db.drivers.find(item => item.phone === digits(values.phone) && item.plate === plate(values.plate) && namePassword(firstName(item.name)) === namePassword(password)),
     admin: () => values.username.trim() === "admin-demo" && password === demoPassword && { name: "Administração" }
     }[role]();
@@ -182,8 +184,10 @@ login.addEventListener("submit", async event => {
     deliveriesArea.removeAttribute("role");
     deliveriesArea.removeAttribute("aria-labelledby");
   }
-  $("#welcome").textContent = account.name;
+  $("#welcome").textContent = role === "admin" ? account.name : "Minha programação";
+  $("#profile-panel").hidden = role === "admin";
   if (role === "admin") refreshAdmin();
+  else renderProfile();
   renderDeliveries();
   $("#welcome").focus();
 });
@@ -198,6 +202,10 @@ $("#logout").addEventListener("click", () => {
   $("#entregas").replaceChildren();
   search.value = "";
   dateFilter.value = "";
+  routeSearch.value = "";
+  assignmentSearch.value = "";
+  for (const selector of ["#profile-details", "#driver-contacts", "#route-counts", "#route-cards"]) $(selector).replaceChildren();
+  $("#profile-name").textContent = "";
   for (const form of $("#admin").querySelectorAll("form")) {
     form.reset();
     form.querySelector(".form-message").textContent = "";
@@ -225,7 +233,33 @@ function renderAssignments() {
     label.append(input, community.name);
     return label;
   }));
+  updateAssignmentSelection();
 }
+
+function updateAssignmentSelection() {
+  const query = normalize(assignmentSearch.value);
+  const labels = Array.from($("#communities").querySelectorAll("label"));
+  let selected = 0;
+  let available = false;
+  for (const label of labels) {
+    const input = label.querySelector("input");
+    label.hidden = !normalize(label.textContent).includes(query);
+    if (input.checked) selected++;
+    if (!label.hidden && !input.disabled && !input.checked) available = true;
+  }
+  $("#selection-count").textContent = selected === 1 ? "1 comunidade selecionada" : selected + " comunidades selecionadas";
+  $("#select-communities").disabled = !available;
+}
+
+assignmentSearch.addEventListener("input", updateAssignmentSelection);
+$("#communities").addEventListener("change", updateAssignmentSelection);
+$("#select-communities").addEventListener("click", () => {
+  for (const label of $("#communities").querySelectorAll("label")) {
+    const input = label.querySelector("input");
+    if (!label.hidden && !input.disabled) input.checked = true;
+  }
+  updateAssignmentSelection();
+});
 
 function renderSchedulingDrivers() {
   const community = Number(schedule.elements.community.value);
@@ -481,6 +515,79 @@ register(schedule, (updated, values) => {
   return "Carrada agendada.";
 });
 
+function profileFact(label, value) {
+  const item = document.createElement("div");
+  const term = document.createElement("span");
+  const detail = document.createElement("strong");
+  term.textContent = label;
+  detail.textContent = value;
+  item.append(term, detail);
+  return item;
+}
+
+function renderProfile() {
+  const pointer = session.role === "pointer";
+  const account = (pointer ? db.communities : db.drivers).find(item => item.id === session.id);
+  $("#profile-role").textContent = pointer ? "Área do apontador" : "Área do pipeiro";
+  $("#profile-name").textContent = pointer ? account.contact_name || account.name : account.name;
+  $("#profile-details").replaceChildren(...(pointer ? [
+    profileFact("Comunidade", account.name),
+    profileFact("GCDA", account.gcda_number || "Não cadastrado")
+  ] : [profileFact("Placa", account.plate), profileFact("Cor do caminhão", account.color)]));
+  $("#pointer-contacts").hidden = !pointer;
+  $("#driver-route").hidden = pointer;
+  if (!pointer) {
+    renderRoute();
+    return;
+  }
+  const driverIds = new Set(db.deliveries.filter(item => item.community === session.id).map(item => item.driver));
+  const drivers = db.drivers.filter(driver => driverIds.has(driver.id) || driver.communities.includes(session.id));
+  const contacts = drivers.map(driver => {
+    const item = document.createElement("li");
+    const phone = digits(driver.phone);
+    const display = phone.replace(/^(\d{2})(\d{4,5})(\d{4})$/, "($1) $2-$3");
+    item.append(driver.name + " · ");
+    item.append(display);
+    return item;
+  });
+  if (!contacts.length) {
+    const empty = document.createElement("li");
+    empty.textContent = "Nenhum pipeiro cadastrado para esta comunidade.";
+    contacts.push(empty);
+  }
+  $("#driver-contacts").replaceChildren(...contacts);
+}
+
+function renderRoute() {
+  if (session?.role !== "driver") return;
+  const driver = db.drivers.find(item => item.id === session.id);
+  const deliveries = db.deliveries.filter(item => item.driver === session.id);
+  const assigned = db.communities.filter(item => driver.communities.includes(item.id));
+  $("#route-counts").replaceChildren(
+    profileFact("Comunidades vinculadas", assigned.length),
+    profileFact("Carradas programadas", deliveries.length)
+  );
+  const query = normalize(routeSearch.value);
+  const cards = assigned.filter(item => [item.name, item.contact_name || "", item.gcda_number || ""]
+    .some(value => normalize(value).includes(query))).map(item => {
+    const card = document.createElement("section");
+    const heading = document.createElement("h4");
+    card.className = "panel";
+    heading.textContent = item.name;
+    const count = deliveries.filter(delivery => delivery.community === item.id).length;
+    card.append(heading, profileFact("Apontador", item.contact_name || "Não cadastrado"),
+      profileFact("GCDA", item.gcda_number || "Não cadastrado"), profileFact("Carradas programadas", count));
+    return card;
+  });
+  if (!cards.length) {
+    const empty = document.createElement("p");
+    empty.className = "empty";
+    empty.textContent = query ? "Nenhuma comunidade corresponde à busca." : "Nenhuma comunidade vinculada.";
+    cards.push(empty);
+  }
+  $("#route-cards").replaceChildren(...cards);
+}
+
 function renderDeliveries() {
   const list = $("#entregas");
   list.replaceChildren();
@@ -516,6 +623,7 @@ function renderDeliveries() {
 }
 
 search.addEventListener("input", renderDeliveries);
+routeSearch.addEventListener("input", renderRoute);
 dateFilter.addEventListener("input", renderDeliveries);
 $("#limpar").addEventListener("click", () => {
   search.value = "";
