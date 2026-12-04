@@ -7,6 +7,7 @@ const demoCpfPrefix = "012345";
 const firstName = name => name.trim().split(/\s+/, 1)[0];
 const namePassword = value => value.trim().normalize("NFC").toLocaleLowerCase("pt-BR");
 const storageKey = "defesa-civil-demo-v1";
+const demo = location.protocol === "file:";
 const dateFormatter = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza" });
 const weekday = new Intl.DateTimeFormat("pt-BR", { weekday: "long", timeZone: "UTC" });
 const dateLabel = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "short", timeZone: "UTC" });
@@ -28,22 +29,23 @@ function demoData() {
   };
 }
 
-try {
-  db = JSON.parse(localStorage.getItem(storageKey)) || demoData();
-} catch {
-  db = demoData();
+if (demo) {
+  try {
+    db = JSON.parse(localStorage.getItem(storageKey)) || demoData();
+  } catch {
+    db = demoData();
+  }
+  const originalDemo = db.communities.find(item =>
+    item.id === 1 && item.card === "001234" && item.name === "Lagoa Nova" && item.password === demoPassword
+  );
+  if (originalDemo && !originalDemo.cpfPrefix) originalDemo.cpfPrefix = demoCpfPrefix;
+  for (const account of [...db.communities, ...db.drivers]) delete account.password;
 }
-
-const originalDemo = db.communities.find(item =>
-  item.id === 1 && item.card === "001234" && item.name === "Lagoa Nova" && item.password === demoPassword
-);
-if (originalDemo && !originalDemo.cpfPrefix) originalDemo.cpfPrefix = demoCpfPrefix;
-for (const account of [...db.communities, ...db.drivers]) delete account.password;
 
 const fields = {
   pointer: [["card", "Últimos 6 dígitos do cartão G-Pipa", "text", "numeric", 6]],
   driver: [["phone", "Telefone com DDD", "tel", "tel", 20], ["plate", "Placa do caminhão-pipa", "text", "text", 8]],
-  admin: [["username", "Usuário", "text", "text", 60]]
+  admin: [["username", demo ? "Usuário" : "E-mail", demo ? "text" : "email", demo ? "text" : "email", 254]]
 };
 
 function renderCredentials() {
@@ -76,9 +78,10 @@ function selectProfile(role) {
   $("#consult-intro").hidden = administrative;
   $("#admin-intro").hidden = !administrative;
   $("#login-submit").textContent = administrative ? "Entrar no SICAP" : "Consultar";
+  login.hidden = !demo && !administrative;
   $("#switch-admin").textContent = administrative ? "Voltar à consulta" : "Acesso administrativo";
   $("#consult-heading").textContent = role === "driver" ? "Consulta do pipeiro" : "Consulta do apontador";
-  $("#consult-copy").textContent = role === "driver"
+  $("#consult-copy").textContent = !demo ? "A consulta de carradas por este perfil ainda não está disponível neste ambiente." : role === "driver"
     ? "Acesse suas carradas com o telefone e a placa cadastrados."
     : "Acesse a programação da sua comunidade com o Cartão G-Pipa.";
   for (const button of document.querySelectorAll("[data-profile]")) {
@@ -103,20 +106,38 @@ $("#example").addEventListener("click", () => {
   $("#login-error").textContent = "";
 });
 
-login.addEventListener("submit", event => {
+login.addEventListener("submit", async event => {
   event.preventDefault();
   const values = Object.fromEntries(new FormData(login));
   const { role, password } = values;
-  const account = {
+  if (!demo && role !== "admin") return;
+  const submit = $("#login-submit");
+  if (submit.disabled) return;
+  submit.disabled = true;
+  let account;
+  let token;
+  try {
+    if (!demo) {
+      token = await supabase.login(values.username.trim(), password);
+      db = await supabase.load(token);
+      account = { name: "Administração" };
+    } else account = {
     pointer: () => db.communities.find(item => /^[0-9]{6}$/.test(password) && item.card === values.card.trim() && item.cpfPrefix === password),
     driver: () => db.drivers.find(item => item.phone === digits(values.phone) && item.plate === plate(values.plate) && namePassword(firstName(item.name)) === namePassword(password)),
     admin: () => values.username.trim() === "admin-demo" && password === demoPassword && { name: "Administração" }
-  }[role]();
+    }[role]();
+  } catch (error) {
+    if (token) void supabase.logout(token).catch(() => {});
+    $("#login-error").textContent = error.message;
+    return;
+  } finally {
+    submit.disabled = false;
+  }
   if (!account) {
     $("#login-error").textContent = "Confira os dados de acesso e tente novamente.";
     return;
   }
-  session = { role, id: account.id };
+  session = { role, id: account.id, token };
   login.elements.password.value = "";
   $("#login").hidden = true;
   $("#dashboard").hidden = false;
@@ -128,6 +149,9 @@ login.addEventListener("submit", event => {
 });
 
 $("#logout").addEventListener("click", () => {
+  const token = session?.token;
+  if (token) void supabase.logout(token).catch(() => {});
+  if (!demo) db = undefined;
   session = undefined;
   $("#dashboard").hidden = true;
   $("#admin").hidden = true;
@@ -176,23 +200,42 @@ function refreshAdmin() {
 assignment.elements.driver.addEventListener("change", renderAssignments);
 schedule.elements.community.addEventListener("change", renderSchedulingDrivers);
 
-function register(form, action) {
-  form.addEventListener("submit", event => {
+function register(form, action, save) {
+  form.addEventListener("submit", async event => {
     event.preventDefault();
     if (session?.role !== "admin") return;
+    const current = session;
     const message = form.querySelector(".form-message");
     const data = new FormData(form);
-    const updated = structuredClone(db);
+    const values = Object.fromEntries(data);
+    const submit = form.querySelector('button[type="submit"]');
+    if (submit.disabled) return;
+    submit.disabled = true;
+    let saved = false;
     try {
-      const result = action(updated, Object.fromEntries(data), data);
-      localStorage.setItem(storageKey, JSON.stringify(updated));
-      db = updated;
+      let result;
+      if (demo) {
+        const updated = structuredClone(db);
+        result = action(updated, values, data);
+        localStorage.setItem(storageKey, JSON.stringify(updated));
+        db = updated;
+      } else {
+        result = await save(current.token, values, data);
+        saved = true;
+        const updated = await supabase.load(current.token);
+        if (session !== current) return;
+        db = updated;
+      }
       if (form !== assignment) form.reset();
       refreshAdmin();
       renderDeliveries();
       message.textContent = result;
     } catch (error) {
-      message.textContent = error instanceof DOMException ? "Não foi possível salvar neste navegador." : error.message;
+      if (session === current) message.textContent = saved
+        ? "Registro salvo. Saia e entre novamente para atualizar a lista."
+        : error instanceof DOMException ? "Não foi possível salvar neste navegador." : error.message;
+    } finally {
+      submit.disabled = false;
     }
   });
 }
@@ -212,6 +255,11 @@ register($("#community-form"), (updated, values) => {
   if (updated.communities.some(item => item.card === values.card)) throw new Error("Esses seis dígitos já identificam outra conta.");
   updated.communities.push({ id: nextId(updated.communities), name, card: values.card, cpfPrefix: values.cpfPrefix });
   return "Comunidade e acesso cadastrados.";
+}, async (token, values) => {
+  const name = values.name.trim();
+  if (!name) throw new Error("Informe o nome da comunidade.");
+  await supabase.write("communities", token, { name });
+  return "Comunidade cadastrada.";
 });
 
 register($("#driver-form"), (updated, values) => {
@@ -225,6 +273,16 @@ register($("#driver-form"), (updated, values) => {
   if (updated.drivers.some(item => item.phone === phone && item.plate === vehiclePlate)) throw new Error("Já existe um acesso com esse telefone e placa.");
   updated.drivers.push({ id: nextId(updated.drivers), name, phone, plate: vehiclePlate, color, communities: [] });
   return "Pipeiro cadastrado.";
+}, async (token, values) => {
+  const phone = digits(values.phone);
+  const vehiclePlate = plate(values.plate);
+  const name = values.name.trim();
+  const color = values.color.trim();
+  if (!name || !color) throw new Error("Preencha o nome e a cor do veículo.");
+  if (!/^[1-9]\d{9,10}$/.test(phone)) throw new Error("Informe um telefone com DDD e 10 ou 11 dígitos.");
+  if (!/^[A-Z]{3}\d[A-Z0-9]\d{2}$/.test(vehiclePlate)) throw new Error("Confira a placa do caminhão-pipa.");
+  await supabase.write("drivers", token, { name, phone, plate: vehiclePlate, color });
+  return "Pipeiro cadastrado.";
 });
 
 register(assignment, (updated, values, data) => {
@@ -232,6 +290,11 @@ register(assignment, (updated, values, data) => {
   if (!driver) throw new Error("Selecione um pipeiro.");
   driver.communities = data.getAll("communities").map(Number);
   return "Localidades salvas. As carradas já agendadas continuam atribuídas ao pipeiro.";
+}, async (token, values, data) => {
+  await supabase.write("rpc/replace_driver_communities", token, {
+    target_driver: Number(values.driver), target_communities: data.getAll("communities").map(Number)
+  });
+  return "Localidades salvas.";
 });
 
 register(schedule, (updated, values) => {
@@ -240,6 +303,12 @@ register(schedule, (updated, values) => {
   if (!updated.drivers.find(item => item.id === driver)?.communities.includes(community)) throw new Error("Vincule o pipeiro à comunidade antes de agendar.");
   if (updated.deliveries.some(item => item.driver === driver && item.date === values.date && item.hour === values.hour)) throw new Error("O pipeiro já tem uma carrada nesse horário.");
   updated.deliveries.push({ driver, community, date: values.date, hour: values.hour });
+  return "Carrada agendada.";
+}, async (token, values) => {
+  await supabase.write("deliveries", token, {
+    driver_id: Number(values.driver), community_id: Number(values.community),
+    scheduled_at: values.date + "T" + values.hour + ":00-03:00"
+  });
   return "Carrada agendada.";
 });
 
@@ -285,4 +354,15 @@ $("#limpar").addEventListener("click", () => {
   renderDeliveries();
   search.focus();
 });
-renderCredentials();
+if (demo) renderCredentials();
+else {
+  $("#example").hidden = true;
+  $("#environment").textContent = "Ambiente de testes.";
+  $("#dashboard-environment").textContent = "Ambiente de testes conectado ao Supabase. Use dados fictícios.";
+  $("#community-title").textContent = "Comunidade";
+  for (const field of document.querySelectorAll("[data-demo-field]")) {
+    field.hidden = true;
+    field.querySelector("input").disabled = true;
+  }
+  selectProfile("admin");
+}

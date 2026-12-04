@@ -6,6 +6,7 @@
 <title>SICAP | Defesa Civil de Canindé</title>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="painel.css">
+<script src="supabase.js" defer></script>
 <script src="app.js" defer></script>
 </head>
 <body>
@@ -41,20 +42,20 @@
 <p id="login-error" role="alert"></p>
 </form>
 <div class="login-footer">
-<p><strong>Demonstração.</strong> Use dados fictícios.</p>
+<p id="environment"><strong>Demonstração.</strong> Use dados fictícios.</p>
 <button id="switch-admin" type="button">Acesso administrativo</button>
 </div>
 </section>
 <section id="dashboard" hidden>
-<aside class="notice"><strong>Ambiente de demonstração.</strong> Use somente dados fictícios. Os cadastros ficam neste navegador.</aside>
+<aside class="notice" id="dashboard-environment"><strong>Ambiente de demonstração.</strong> Use somente dados fictícios. Os cadastros ficam neste navegador.</aside>
 <div class="heading"><h2 id="welcome" tabindex="-1"></h2><button id="logout">Sair</button></div>
 <section id="admin" hidden>
 <div class="admin-grid">
-<section class="panel"><h3>Comunidade e acesso do apontador</h3>
+<section class="panel"><h3 id="community-title">Comunidade e acesso do apontador</h3>
 <form id="community-form">
 <label>Nome da comunidade<input name="name" required maxlength="100"></label>
-<label>Últimos 6 dígitos do cartão G-Pipa<input name="card" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6"></label>
-<label>6 primeiros dígitos do CPF do apontador<input name="cpfPrefix" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off"></label>
+<label data-demo-field>Últimos 6 dígitos do cartão G-Pipa<input name="card" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6"></label>
+<label data-demo-field>6 primeiros dígitos do CPF do apontador<input name="cpfPrefix" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off"></label>
 <button type="submit">Cadastrar comunidade</button><p class="form-message" role="status"></p>
 </form></section>
 <section class="panel"><h3>Pipeiro</h3>
