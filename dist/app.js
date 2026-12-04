@@ -17,6 +17,7 @@ const login = $("#login-form");
 const assignment = $("#assignment-form");
 const schedule = $("#delivery-form");
 const communityForm = $("#community-form");
+const communityLocationForm = $("#community-location-form");
 const driverForm = $("#driver-form");
 const search = $("#busca");
 const dateFilter = $("#data");
@@ -215,6 +216,20 @@ login.addEventListener("submit", async event => {
   showDashboard(role, account, { token, expiresAt, remembered });
 });
 
+async function saveCommunityCoordinates(current, communityId, latitude, longitude) {
+  if (!demo) {
+    const token = await adminAccess(current);
+    if (session !== current) throw new Error("O acesso foi encerrado.");
+    return supabase.saveCoordinates(token, communityId, latitude, longitude);
+  }
+  const updated = structuredClone(db);
+  const community = updated.communities.find(item => item.id === communityId);
+  Object.assign(community, { latitude, longitude });
+  localStorage.setItem(storageKey, JSON.stringify(updated));
+  db = updated;
+  return { latitude, longitude };
+}
+
 function refreshPointMap() {
   const current = session;
   const { role, id } = current;
@@ -223,19 +238,8 @@ function refreshPointMap() {
   const assignmentIds = db.drivers.find(item => item.id === id)?.communities || [];
   const communities = demo ? db.communities.filter(item => role === "admin" ||
     (role === "pointer" ? item.id === id : assignmentIds.includes(item.id))) : db.communities;
-  pointMap.show({ communities, deliveries, drivers: db.drivers }, role, role === "admin" ? async (communityId, latitude, longitude) => {
-    if (!demo) {
-      const token = await adminAccess(current);
-      if (session !== current) throw new Error("O acesso foi encerrado.");
-      return supabase.saveCoordinates(token, communityId, latitude, longitude);
-    }
-    const updated = structuredClone(db);
-    const community = updated.communities.find(item => item.id === communityId);
-    Object.assign(community, { latitude, longitude });
-    localStorage.setItem(storageKey, JSON.stringify(updated));
-    db = updated;
-    return { latitude, longitude };
-  } : undefined);
+  pointMap.show({ communities, deliveries, drivers: db.drivers }, role,
+    role === "admin" ? (...args) => saveCommunityCoordinates(current, ...args) : undefined);
 }
 
 function showDashboard(role, account, credentials) {
@@ -412,12 +416,59 @@ function setRecordMode(form, record) {
   form.querySelector('button[type="submit"]').textContent = editing ? "Salvar alterações" : "Cadastrar " + kind;
   form.querySelector("[data-cancel-edit]").hidden = !editing;
   if (community) {
+    communityLocationForm.hidden = !editing;
+    communityLocationForm.elements.latitude.value = record?.latitude ?? "";
+    communityLocationForm.elements.longitude.value = record?.longitude ?? "";
+    communityLocationForm.querySelector(".form-message").textContent = "";
     form.elements.cpfPrefix.required = !editing || !(record.card_suffix || record.cpfPrefix);
     $("#community-password-help").textContent = form.elements.cpfPrefix.required
       ? "Primeiros 6 dígitos do CPF, sem pontos."
       : "Preencha somente para alterar a senha.";
   }
 }
+
+function decimalCoordinate(value, limit) {
+  const text = value.trim();
+  if (!/^[+-]?\d+(?:[.,]\d+)?$/.test(text)) return null;
+  const coordinate = Number(text.replace(",", "."));
+  return Math.abs(coordinate) <= limit ? coordinate : null;
+}
+
+communityLocationForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  const current = session;
+  const id = Number(communityForm.elements.recordId.value);
+  const record = db?.communities.find(item => item.id === id);
+  if (current?.role !== "admin" || !record) return;
+  const submit = communityLocationForm.querySelector('button[type="submit"]');
+  if (submit.disabled) return;
+  const message = communityLocationForm.querySelector(".form-message");
+  const latitude = decimalCoordinate(communityLocationForm.elements.latitude.value, 90);
+  const longitude = decimalCoordinate(communityLocationForm.elements.longitude.value, 180);
+  if (latitude === null || longitude === null) {
+    message.textContent = "Informe uma latitude entre -90 e 90 e uma longitude entre -180 e 180.";
+    return;
+  }
+  submit.disabled = true;
+  message.textContent = "Salvando localização…";
+  const stillEditing = () => session === current && Number(communityForm.elements.recordId.value) === id;
+  try {
+    const saved = await saveCommunityCoordinates(current, id, latitude, longitude);
+    if (session !== current) return;
+    const updated = db.communities.find(item => item.id === id);
+    if (updated) Object.assign(updated, saved);
+    refreshPointMap();
+    if (stillEditing()) {
+      communityLocationForm.elements.latitude.value = String(saved.latitude);
+      communityLocationForm.elements.longitude.value = String(saved.longitude);
+      message.textContent = "Localização salva e disponível no mapa.";
+    }
+  } catch (error) {
+    if (stillEditing()) message.textContent = error.message;
+  } finally {
+    submit.disabled = false;
+  }
+});
 
 function resetRecordForm(form) {
   form.reset();

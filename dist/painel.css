@@ -81,6 +81,10 @@ select {
 .admin-form-panel { max-width: 39rem; }
 #schedule-card { margin-bottom: 1.5rem; }
 .community-directory { margin-top: 1.5rem; }
+#community-location-form { border-top: 1px solid var(--line); padding-top: 1rem; margin-top: 1.25rem; }
+#community-location-title { margin: 0; }
+#community-location-help { color: var(--sicap-muted); font-size: .9rem; }
+.community-location-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: .75rem; }
 .community-list { display: grid; gap: .55rem; list-style: none; padding: 0; }
 .community-list li { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem .75rem; background: white; border: 1px solid #dbe4ee; border-radius: .7rem; padding: .75rem 1rem; }
 .community-summary { color: var(--sicap-muted); flex-basis: 100%; }

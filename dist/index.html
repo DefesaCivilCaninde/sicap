@@ -114,6 +114,16 @@
 <label>Senha<input name="cpfPrefix" type="password" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="new-password" aria-describedby="community-password-help"><span id="community-password-help">Primeiros 6 dígitos do CPF, sem pontos.</span></label>
 <label>Situação<select name="status" required><option value="active">Ativa</option><option value="inactive">Inativa</option><option value="suspended">Suspensa</option></select></label>
 <div class="actions"><button type="submit">Cadastrar comunidade</button><button type="button" data-cancel-edit hidden>Cancelar edição</button></div><p class="form-message" role="status"></p>
+</form>
+<form id="community-location-form" aria-labelledby="community-location-title" hidden>
+<h4 id="community-location-title">Localização no mapa</h4>
+<p id="community-location-help">Preencha as duas coordenadas em graus decimais. Exemplo: -4,36 e -39,31.</p>
+<div class="community-location-fields">
+<label>Latitude<input name="latitude" required maxlength="20" aria-describedby="community-location-help"></label>
+<label>Longitude<input name="longitude" required maxlength="20" aria-describedby="community-location-help"></label>
+</div>
+<button type="submit">Salvar localização</button>
+<p class="form-message" role="status"></p>
 </form></section>
 <section class="community-directory" aria-labelledby="community-directory-title">
 <h3 id="community-directory-title">Comunidades cadastradas</h3>
