@@ -222,6 +222,7 @@ $("#logout").addEventListener("click", () => {
   }
   resetRecordForm(communityForm);
   resetRecordForm(driverForm);
+  updateDeliveryTimeMode();
   $("#login").hidden = false;
   renderCredentials();
   $("#credentials input").focus();
@@ -305,7 +306,7 @@ function refreshAdmin() {
     const details = document.createElement("span");
     name.textContent = driver.name;
     details.className = "community-summary";
-    details.textContent = [driver.phone, driver.plate, driver.color].join(" · ");
+    details.textContent = [driver.phone, driver.plate, driver.color || "Cor não informada"].join(" · ");
     row.append(name, editButton(driverForm, driver), details);
     return row;
   });
@@ -379,6 +380,14 @@ for (const form of [communityForm, driverForm]) {
 
 assignment.elements.driver.addEventListener("change", renderAssignments);
 schedule.elements.community.addEventListener("change", renderSchedulingDrivers);
+schedule.elements.timeMode.addEventListener("change", updateDeliveryTimeMode);
+
+function updateDeliveryTimeMode() {
+  const exact = schedule.elements.timeMode.value !== "route";
+  $("#exact-delivery-hour").hidden = !exact;
+  schedule.elements.hour.disabled = !exact;
+  schedule.elements.hour.required = exact;
+}
 
 function register(form, action, save) {
   form.addEventListener("submit", async event => {
@@ -407,7 +416,10 @@ function register(form, action, save) {
         db = updated;
       }
       if (form === communityForm || form === driverForm) resetRecordForm(form);
-      else if (form !== assignment) form.reset();
+      else if (form !== assignment) {
+        form.reset();
+        if (form === schedule) updateDeliveryTimeMode();
+      }
       refreshAdmin();
       renderDeliveries();
       message.textContent = result;
@@ -470,8 +482,8 @@ function driverDetails(values) {
   const phone = digits(values.phone);
   const vehiclePlate = plate(values.plate);
   const name = values.name.trim();
-  const color = values.color.trim();
-  if (!name || !color) throw new Error("Preencha o nome e a cor do veículo.");
+  const color = values.color.trim() || null;
+  if (!name) throw new Error("Preencha o nome do pipeiro.");
   if (!/^[1-9]\d{9,10}$/.test(phone)) throw new Error("Informe um telefone com DDD e 10 ou 11 dígitos.");
   if (!/^[A-Z]{3}\d[A-Z0-9]\d{2}$/.test(vehiclePlate)) throw new Error("Confira a placa do caminhão-pipa.");
   return { name, phone, plate: vehiclePlate, color };
@@ -513,14 +525,19 @@ register(assignment, (updated, values, data) => {
 register(schedule, (updated, values) => {
   const driver = Number(values.driver);
   const community = Number(values.community);
+  const route = values.timeMode === "route";
+  const hour = route ? "08:00" : values.hour;
   if (!updated.drivers.find(item => item.id === driver)?.communities.includes(community)) throw new Error("Vincule o pipeiro à comunidade antes de agendar.");
-  if (updated.deliveries.some(item => item.driver === driver && item.date === values.date && item.hour === values.hour)) throw new Error("O pipeiro já tem uma carrada nesse horário.");
-  updated.deliveries.push({ driver, community, date: values.date, hour: values.hour });
+  if (updated.deliveries.some(item => item.driver === driver && item.date === values.date && item.hour === hour &&
+      (route ? item.windowEnd && item.community === community : !item.windowEnd))) throw new Error("Já existe uma carrada com essa programação.");
+  updated.deliveries.push({ driver, community, date: values.date, hour, windowEnd: route ? "19:00" : null });
   return "Carrada agendada.";
 }, async (token, values) => {
+  const route = values.timeMode === "route";
   await supabase.write("deliveries", token, {
     driver_id: Number(values.driver), community_id: Number(values.community),
-    scheduled_at: values.date + "T" + values.hour + ":00-03:00"
+    scheduled_at: values.date + "T" + (route ? "08:00" : values.hour) + ":00-03:00",
+    window_end: route ? values.date + "T19:00:00-03:00" : null
   });
   return "Carrada agendada.";
 });
@@ -543,7 +560,7 @@ function renderProfile() {
   $("#profile-details").replaceChildren(...(pointer ? [
     profileFact("Comunidade", account.name),
     profileFact("GCDA", account.gcda_number || "Não cadastrado")
-  ] : [profileFact("Placa", account.plate), profileFact("Cor do caminhão", account.color)]));
+  ] : [profileFact("Placa", account.plate), profileFact("Cor do caminhão", account.color || "Não informada")]));
   $("#pointer-contacts").hidden = !pointer;
   $("#driver-route").hidden = pointer;
   if (!pointer) {
@@ -631,8 +648,9 @@ function renderDeliveries() {
     const time = card.querySelector("time");
     time.dateTime = item.date + "T" + item.hour;
     time.textContent = dateLabel.format(date).replace(".", "");
-    const content = { ".weekday": weekday.format(date), ".hour": item.hour, "h3": item.community.name,
-      ".driver": item.driver.name, ".phone": item.driver.phone, ".plate": item.driver.plate, ".color": item.driver.color };
+    const shortTime = value => value.replace(/^0(?=\d)/, "").replace(/:00$/, "h");
+    const content = { ".weekday": weekday.format(date), ".hour": item.windowEnd ? "Das " + shortTime(item.hour) + " às " + shortTime(item.windowEnd) : item.hour, "h3": item.community.name,
+      ".driver": item.driver.name, ".phone": item.driver.phone, ".plate": item.driver.plate, ".color": item.driver.color || "Não informada" };
     for (const [selector, value] of Object.entries(content)) card.querySelector(selector).textContent = value;
     list.append(card);
   }

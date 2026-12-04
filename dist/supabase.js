@@ -43,7 +43,7 @@ const supabase = (() => {
 
   function formatDelivery(item, driver = item.driver_id, community = item.community_id) {
     const time = new Date(item.scheduled_at);
-    return { driver, community, date: dateFormatter.format(time), hour: clock.format(time) };
+    return { driver, community, date: dateFormatter.format(time), hour: clock.format(time), windowEnd: item.window_end ? clock.format(new Date(item.window_end)) : null };
   }
 
   return {
@@ -77,7 +77,7 @@ const supabase = (() => {
         readTable("communities?select=id,name,contact_name,gcda_number,card_suffix,status&order=id", token),
         readTable("drivers?select=id,name,phone,plate,color&order=id", token),
         readTable("driver_communities?select=driver_id,community_id&order=driver_id,community_id", token),
-        readTable("deliveries?select=id,driver_id,community_id,scheduled_at&order=id", token)
+        readTable("deliveries?select=id,driver_id,community_id,scheduled_at,window_end&order=id", token)
       ]);
       const byDriver = new Map(drivers.map(driver => [driver.id, { ...driver, communities: [] }]));
       for (const link of assignments) byDriver.get(link.driver_id)?.communities.push(link.community_id);

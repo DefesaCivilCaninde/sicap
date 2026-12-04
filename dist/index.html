@@ -93,7 +93,7 @@
 <label>Nome completo<input name="name" required maxlength="100"></label>
 <label>Telefone com DDD<input name="phone" type="tel" required maxlength="20"></label>
 <label>Placa do caminhão-pipa<input name="plate" required maxlength="8" placeholder="ABC1D23"></label>
-<label>Cor do veículo<input name="color" required maxlength="40"></label>
+<label>Cor do veículo<input name="color" maxlength="40"></label>
 <div class="actions"><button type="submit">Cadastrar pipeiro</button><button type="button" data-cancel-edit hidden>Cancelar edição</button></div><p class="form-message" role="status"></p>
 </form></section>
 <section class="community-directory" aria-labelledby="driver-directory-title">
@@ -114,7 +114,8 @@
 <label>Comunidade<select name="community" required></select></label>
 <label>Pipeiro da comunidade<select name="driver" required></select></label>
 <label>Data<input name="date" type="date" required></label>
-<label>Horário<input name="hour" type="time" required></label>
+<label>Previsão de entrega<select name="timeMode"><option value="exact">Horário definido</option><option value="route">Das 8h às 19h</option></select></label>
+<label id="exact-delivery-hour">Horário<input name="hour" type="time" required></label>
 <button type="submit">Agendar carrada</button><p class="form-message" role="status"></p>
 </form></section>
 <section aria-labelledby="agenda">
