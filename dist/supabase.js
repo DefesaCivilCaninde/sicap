@@ -52,7 +52,7 @@ const supabase = (() => {
     logout: token => request("/auth/v1/logout?scope=local", { method: "POST", token }),
     async load(token) {
       const [communities, drivers, assignments, deliveries] = await Promise.all([
-        readTable("communities?select=id,name&order=id", token),
+        readTable("communities?select=id,name,contact_name,gcda_number,card_suffix,status&order=id", token),
         readTable("drivers?select=id,name,phone,plate,color&order=id", token),
         readTable("driver_communities?select=driver_id,community_id&order=driver_id,community_id", token),
         readTable("deliveries?select=id,driver_id,community_id,scheduled_at&order=id", token)

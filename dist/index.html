@@ -56,13 +56,21 @@
 <button id="tab-locations" type="button" role="tab" aria-controls="area-locations" aria-selected="false" tabindex="-1">Localidades</button>
 <button id="tab-deliveries" type="button" role="tab" aria-controls="area-deliveries" aria-selected="false" tabindex="-1">Carradas</button>
 </div>
-<section id="area-communities" class="panel admin-form-panel" role="tabpanel" aria-labelledby="tab-communities"><h3 id="community-title">Comunidade e acesso do apontador</h3>
+<section id="area-communities" role="tabpanel" aria-labelledby="tab-communities">
+<section class="panel admin-form-panel"><h3>Cadastrar comunidade</h3>
 <form id="community-form">
 <label>Nome da comunidade<input name="name" required maxlength="100"></label>
-<label data-demo-field>Últimos 6 dígitos do cartão G-Pipa<input name="card" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6"></label>
-<label data-demo-field>6 primeiros dígitos do CPF do apontador<input name="cpfPrefix" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off"></label>
+<label>Nome do apontador<input name="contactName" required maxlength="100"></label>
+<label>Número do GCDA<input name="gcda" required inputmode="numeric" pattern="[0-9]{1,30}" maxlength="30"></label>
+<label>Usuário do apontador<input name="card" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" aria-describedby="community-user-help"><span id="community-user-help">Últimos 6 dígitos do cartão G-Pipa.</span></label>
+<label>Senha<input name="cpfPrefix" type="password" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="new-password" aria-describedby="community-password-help"><span id="community-password-help">Primeiros 6 dígitos do CPF, sem pontos.</span></label>
+<label>Situação<select name="status" required><option value="active">Ativa</option><option value="inactive">Inativa</option><option value="suspended">Suspensa</option></select></label>
 <button type="submit">Cadastrar comunidade</button><p class="form-message" role="status"></p>
 </form></section>
+<section class="community-directory" aria-labelledby="community-directory-title">
+<h3 id="community-directory-title">Comunidades cadastradas</h3>
+<ul id="community-list" class="community-list"></ul>
+</section></section>
 <section id="area-drivers" class="panel admin-form-panel" role="tabpanel" aria-labelledby="tab-drivers" hidden><h3>Cadastrar pipeiro</h3>
 <form id="driver-form">
 <label>Nome completo<input name="name" required maxlength="100"></label>

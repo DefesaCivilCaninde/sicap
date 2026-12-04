@@ -229,6 +229,28 @@ function renderSchedulingDrivers() {
 }
 
 function refreshAdmin() {
+  const statusLabels = { active: "Ativa", inactive: "Inativa", suspended: "Suspensa" };
+  const rows = db.communities.map(community => {
+    const row = document.createElement("li");
+    const name = document.createElement("strong");
+    const status = document.createElement("span");
+    const details = document.createElement("span");
+    name.textContent = community.name;
+    status.className = "community-status";
+    status.dataset.status = community.status || "active";
+    status.textContent = statusLabels[status.dataset.status];
+    details.className = "community-summary";
+    const card = community.card_suffix || community.card;
+    details.textContent = [community.contact_name, community.gcda_number && "GCDA " + community.gcda_number, card && "Usuário " + card].filter(Boolean).join(" · ");
+    row.append(name, status, details);
+    return row;
+  });
+  if (!rows.length) {
+    const empty = document.createElement("li");
+    empty.textContent = "Nenhuma comunidade cadastrada.";
+    rows.push(empty);
+  }
+  $("#community-list").replaceChildren(...rows);
   fillOptions(assignment.elements.driver, db.drivers, "Selecione o pipeiro");
   fillOptions(schedule.elements.community, db.communities, "Selecione a comunidade");
   renderAssignments();
@@ -280,24 +302,39 @@ function register(form, action, save) {
 
 const nextId = list => Math.max(0, ...list.map(item => item.id)) + 1;
 
-register($("#community-form"), (updated, values) => {
+function communityDetails(values) {
   const name = values.name.trim();
+  const contact_name = values.contactName.trim();
   if (!name) throw new Error("Informe o nome da comunidade.");
+  if (!contact_name) throw new Error("Informe o nome do apontador.");
+  if (!/^[0-9]{1,30}$/.test(values.gcda)) throw new Error("Informe o número do GCDA usando apenas dígitos.");
+  if (!/^[0-9]{6}$/.test(values.card)) throw new Error("Informe os seis últimos dígitos do cartão G-Pipa.");
   if (!/^[0-9]{6}$/.test(values.cpfPrefix)) throw new Error("Informe exatamente os seis primeiros dígitos do CPF.");
+  return { name, contact_name, gcda_number: values.gcda, card: values.card, cpfPrefix: values.cpfPrefix, status: values.status };
+}
+
+register($("#community-form"), (updated, values) => {
+  const details = communityDetails(values);
   const existing = updated.communities.find(item => item.card === values.card);
-  if (existing && !existing.cpfPrefix && normalize(existing.name) === normalize(name)) {
-    existing.cpfPrefix = values.cpfPrefix;
+  if (existing && !existing.cpfPrefix && normalize(existing.name) === normalize(details.name)) {
+    Object.assign(existing, details);
     return "Acesso do apontador atualizado.";
   }
-  if (updated.communities.some(item => normalize(item.name) === normalize(name))) throw new Error("Já existe uma comunidade com esse nome.");
+  if (updated.communities.some(item => normalize(item.name) === normalize(details.name))) throw new Error("Já existe uma comunidade com esse nome.");
   if (updated.communities.some(item => item.card === values.card)) throw new Error("Esses seis dígitos já identificam outra conta.");
-  updated.communities.push({ id: nextId(updated.communities), name, card: values.card, cpfPrefix: values.cpfPrefix });
+  updated.communities.push({ id: nextId(updated.communities), ...details });
   return "Comunidade e acesso cadastrados.";
 }, async (token, values) => {
-  const name = values.name.trim();
-  if (!name) throw new Error("Informe o nome da comunidade.");
-  await supabase.write("communities", token, { name });
-  return "Comunidade cadastrada.";
+  const details = communityDetails(values);
+  await supabase.write("rpc/create_sicap_community", token, {
+    community_name: details.name,
+    pointer_name: details.contact_name,
+    gcda: details.gcda_number,
+    card_user: details.card,
+    cpf_prefix: details.cpfPrefix,
+    community_status: details.status
+  });
+  return "Comunidade e acesso cadastrados.";
 });
 
 register($("#driver-form"), (updated, values) => {
@@ -397,10 +434,5 @@ else {
   $("#example").hidden = true;
   $("#environment").textContent = "Ambiente de testes.";
   $("#dashboard-environment").textContent = "Ambiente de testes conectado ao Supabase. Use dados fictícios.";
-  $("#community-title").textContent = "Cadastrar comunidade";
-  for (const field of document.querySelectorAll("[data-demo-field]")) {
-    field.hidden = true;
-    field.querySelector("input").disabled = true;
-  }
   selectProfile("admin");
 }

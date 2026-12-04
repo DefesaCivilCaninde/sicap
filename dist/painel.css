@@ -86,6 +86,15 @@ select {
 .admin-tabs button[aria-selected="true"] { background: var(--sicap-blue); color: white; box-shadow: 0 .3rem .9rem #27377322; }
 .admin-form-panel { max-width: 39rem; }
 #schedule-card { margin-bottom: 1.5rem; }
+.community-directory { margin-top: 1.5rem; }
+.community-list { display: grid; gap: .55rem; list-style: none; padding: 0; }
+.community-list li { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem .75rem; background: white; border: 1px solid #dbe4ee; border-radius: .7rem; padding: .75rem 1rem; }
+.community-summary { color: var(--sicap-muted); flex-basis: 100%; }
+.community-summary:empty { display: none; }
+.community-status { font-size: .875rem; font-weight: 700; border-radius: 2rem; background: #e5f3ed; color: #155039; padding: .15rem .6rem; }
+.community-status[data-status="inactive"] { background: #edf1f6; color: #425068; }
+.community-status[data-status="suspended"] { background: #fff1e3; color: #874006; }
+#community-form label span { color: var(--sicap-muted); font-weight: 400; }
 @media (max-width: 520px) { .admin-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 fieldset { min-width: 0; border: 1px solid #a2b7bd; border-radius: .55rem; }
 #communities label { display: flex; align-items: center; gap: .5rem; min-height: 2.75rem; }
