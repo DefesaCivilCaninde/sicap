@@ -46,21 +46,34 @@ const supabase = (() => {
     return { driver, community, date: dateFormatter.format(time), hour: clock.format(time), windowEnd: item.window_end ? clock.format(new Date(item.window_end)) : null };
   }
 
+  async function sicapRequest(path, body) {
+    let response;
+    try {
+      response = await fetch(path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+    } catch {
+      throw new Error("Não foi possível conectar ao SICAP. Verifique sua conexão.");
+    }
+    const data = await response.json().catch(() => null);
+    if (!response.ok) throw Object.assign(new Error(data?.error || "Consulta indisponível."), { status: response.status });
+    return data;
+  }
+
+  function consultation(data) {
+    return { ...data, deliveries: data.deliveries.map(item => formatDelivery(item, item.driver, item.community)) };
+  }
+
   return {
-    async consult(profile, identifier, vehiclePlate, passcode) {
-      let response;
-      try {
-        response = await fetch("/api/consulta", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ profile, identifier, vehicle_plate: vehiclePlate, passcode })
-        });
-      } catch {
-        throw new Error("Não foi possível conectar ao SICAP. Verifique sua conexão.");
-      }
-      const data = await response.json().catch(() => null);
-      if (!response.ok || data?.role !== profile) throw new Error(data?.error || "Consulta indisponível.");
-      return { ...data, deliveries: data.deliveries.map(item => formatDelivery(item, item.driver, item.community)) };
+    async consult(profile, identifier, vehiclePlate, passcode, remember) {
+      const data = await sicapRequest("/api/consulta", { profile, identifier, vehicle_plate: vehiclePlate, passcode, remember });
+      return consultation(data);
+    },
+    session: (profile, action, credentials) => sicapRequest("/api/sessao", { profile, action, ...credentials }),
+    async resumeDriver() {
+      return consultation(await sicapRequest("/api/sessao", { profile: "driver", action: "resume" }));
     },
     async login(email, password, role) {
       const auth = await request("/auth/v1/token?grant_type=password", { method: "POST", body: { email, password } });
@@ -74,7 +87,7 @@ const supabase = (() => {
     logout: token => request("/auth/v1/logout?scope=local", { method: "POST", token }),
     async load(token) {
       const [communities, drivers, assignments, deliveries] = await Promise.all([
-        readTable("communities?select=id,name,contact_name,gcda_number,card_suffix,status&order=id", token),
+        readTable("communities?select=id,name,contact_name,gcda_number,card_suffix,status,latitude,longitude&order=id", token),
         readTable("drivers?select=id,name,phone,plate,color&order=id", token),
         readTable("driver_communities?select=driver_id,community_id&order=driver_id,community_id", token),
         readTable("deliveries?select=id,driver_id,community_id,scheduled_at,window_end&order=id", token)
@@ -89,6 +102,13 @@ const supabase = (() => {
       };
     },
     write: (table, token, body) => request("/rest/v1/" + table, { method: "POST", token, body }),
+    async saveCoordinates(token, id, latitude, longitude) {
+      const rows = await request("/rest/v1/communities?id=eq." + encodeURIComponent(id) + "&select=id,latitude,longitude", {
+        method: "PATCH", token, body: { latitude, longitude }, headers: { Prefer: "return=representation" }
+      });
+      if (rows?.length !== 1) throw new Error("Comunidade indisponível. Atualize a lista e tente novamente.");
+      return rows[0];
+    },
     async updateDriver(token, id, body) {
       const rows = await request("/rest/v1/drivers?id=eq." + encodeURIComponent(id) + "&select=id", {
         method: "PATCH", token, body, headers: { Prefer: "return=representation" }

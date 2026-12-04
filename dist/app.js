@@ -7,6 +7,7 @@ const demoCpfPrefix = "012345";
 const firstName = name => name.trim().split(/\s+/, 1)[0];
 const namePassword = value => value.trim().normalize("NFC").toLocaleLowerCase("pt-BR");
 const storageKey = "defesa-civil-demo-v1";
+const rememberedKey = "sicap-remembered-role";
 const demo = location.protocol === "file:";
 const dateFormatter = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza" });
 const weekday = new Intl.DateTimeFormat("pt-BR", { weekday: "long", timeZone: "UTC" });
@@ -29,7 +30,7 @@ function demoData() {
   const tomorrow = new Date(dateFormatter.format(new Date()) + "T12:00:00Z");
   tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
   return {
-    communities: [{ id: 1, name: "Lagoa Nova", contact_name: "Ana Pereira", gcda_number: "00042", card: "001234", cpfPrefix: demoCpfPrefix }],
+    communities: [{ id: 1, name: "Lagoa Nova", contact_name: "Ana Pereira", gcda_number: "00042", card: "001234", cpfPrefix: demoCpfPrefix, latitude: -4.36, longitude: -39.31 }],
     drivers: [{ id: 1, name: "João da Silva", phone: "85000000101", plate: "XXX0X01", color: "Branco", communities: [1] }],
     deliveries: [{ community: 1, driver: 1, date: tomorrow.toISOString().slice(0, 10), hour: "08:00" }]
   };
@@ -71,6 +72,8 @@ function selectProfile(role) {
   login.elements.role.value = role;
   const password = login.elements.password;
   password.value = "";
+  login.elements.remember.checked = false;
+  $("#remember-option").hidden = demo || role === "pointer";
   password.inputMode = role === "pointer" ? "numeric" : "text";
   if (role === "pointer") {
     password.setAttribute("pattern", "[0-9]{6}");
@@ -138,29 +141,57 @@ $("#example").addEventListener("click", () => {
   $("#login-error").textContent = "";
 });
 
+function rememberRole(role) {
+  try {
+    if (role) localStorage.setItem(rememberedKey, role);
+    else localStorage.removeItem(rememberedKey);
+  } catch {
+    // The cookie still controls access if browser storage is unavailable.
+  }
+}
+
+async function adminAccess(current) {
+  if (!current.remembered || current.expiresAt > Date.now() + 60_000) return current.token;
+  current.refreshing ??= supabase.session("admin", "resume").then(auth => {
+    current.token = auth.token;
+    current.expiresAt = Date.now() + auth.expiresIn * 1000;
+    return current.token;
+  }).finally(() => { current.refreshing = undefined; });
+  return current.refreshing;
+}
+
 login.addEventListener("submit", async event => {
   event.preventDefault();
   const values = Object.fromEntries(new FormData(login));
   const { role, password } = values;
+  const remembered = !demo && role !== "pointer" && values.remember === "on";
   const submit = $("#login-submit");
   if (submit.disabled) return;
   submit.disabled = true;
   let account;
   let token;
+  let expiresAt;
   try {
     if (!demo) {
       if (role === "admin") {
-        token = await supabase.login(values.username.trim(), password, role);
+        if (remembered) {
+          const auth = await supabase.session("admin", "login", { email: values.username.trim(), password });
+          token = auth.token;
+          expiresAt = Date.now() + auth.expiresIn * 1000;
+        } else {
+          token = await supabase.login(values.username.trim(), password, role);
+        }
         db = await supabase.load(token);
         account = { name: "Administração" };
       } else {
         const identifier = role === "pointer" ? values.card.trim() : digits(values.phone);
-        db = await supabase.consult(role, identifier, role === "driver" ? plate(values.plate) : null, password);
+        db = await supabase.consult(role, identifier, role === "driver" ? plate(values.plate) : null, password, remembered);
         account = { name: db.name, id: db.id };
       }
       if (login.elements.role.value !== role) {
         db = undefined;
-        if (token) void supabase.logout(token).catch(() => {});
+        if (remembered) void supabase.session(role, "logout").catch(() => {});
+        else if (token) void supabase.logout(token).catch(() => {});
         return;
       }
     } else account = {
@@ -169,7 +200,8 @@ login.addEventListener("submit", async event => {
     admin: () => values.username.trim() === "admin-demo" && password === demoPassword && { name: "Administração" }
     }[role]();
   } catch (error) {
-    if (token) void supabase.logout(token).catch(() => {});
+    if (token && remembered) void supabase.session(role, "logout").catch(() => {});
+    else if (token) void supabase.logout(token).catch(() => {});
     $("#login-error").textContent = error.message;
     return;
   } finally {
@@ -179,7 +211,35 @@ login.addEventListener("submit", async event => {
     $("#login-error").textContent = "Confira os dados de acesso e tente novamente.";
     return;
   }
-  session = { role, id: account.id, token };
+  if (!demo) rememberRole(remembered ? role : undefined);
+  showDashboard(role, account, { token, expiresAt, remembered });
+});
+
+function refreshPointMap() {
+  const current = session;
+  const { role, id } = current;
+  const deliveries = db.deliveries.filter(item =>
+    role === "admin" || (role === "pointer" ? item.community === id : item.driver === id));
+  const assignmentIds = db.drivers.find(item => item.id === id)?.communities || [];
+  const communities = demo ? db.communities.filter(item => role === "admin" ||
+    (role === "pointer" ? item.id === id : assignmentIds.includes(item.id))) : db.communities;
+  pointMap.show({ communities, deliveries, drivers: db.drivers }, role, role === "admin" ? async (communityId, latitude, longitude) => {
+    if (!demo) {
+      const token = await adminAccess(current);
+      if (session !== current) throw new Error("O acesso foi encerrado.");
+      return supabase.saveCoordinates(token, communityId, latitude, longitude);
+    }
+    const updated = structuredClone(db);
+    const community = updated.communities.find(item => item.id === communityId);
+    Object.assign(community, { latitude, longitude });
+    localStorage.setItem(storageKey, JSON.stringify(updated));
+    db = updated;
+    return { latitude, longitude };
+  } : undefined);
+}
+
+function showDashboard(role, account, credentials) {
+  session = { role, id: account.id, ...credentials };
   login.elements.password.value = "";
   $("#login").hidden = true;
   $("#dashboard").hidden = false;
@@ -200,14 +260,31 @@ login.addEventListener("submit", async event => {
   if (role === "admin") refreshAdmin();
   else renderProfile();
   renderDeliveries();
+  refreshPointMap();
   $("#welcome").focus();
-});
+}
 
-$("#logout").addEventListener("click", () => {
-  const token = session?.token;
-  if (token) void supabase.logout(token).catch(() => {});
+$("#logout").addEventListener("click", async () => {
+  const current = session;
+  if (!current || $("#logout").disabled) return;
+  $("#logout").disabled = true;
+  rememberRole();
+  let logoutError;
+  try {
+    if (current.remembered) {
+      await current.refreshing?.catch(() => {});
+      await supabase.session(current.role, "logout");
+    } else if (current.token) {
+      await supabase.logout(current.token);
+    }
+  } catch {
+    logoutError = "O painel foi fechado. Não foi possível confirmar o encerramento no servidor.";
+  } finally {
+    $("#logout").disabled = false;
+  }
   if (!demo) db = undefined;
   session = undefined;
+  pointMap.reset();
   $("#dashboard").hidden = true;
   $("#admin").hidden = true;
   $("#entregas").replaceChildren();
@@ -227,6 +304,7 @@ $("#logout").addEventListener("click", () => {
   updateDeliveryTimeMode();
   $("#login").hidden = false;
   renderCredentials();
+  if (logoutError) $("#login-error").textContent = logoutError;
   $("#credentials input").focus();
 });
 
@@ -411,9 +489,11 @@ function register(form, action, save) {
         localStorage.setItem(storageKey, JSON.stringify(updated));
         db = updated;
       } else {
-        result = await save(current.token, values, data);
+        const token = await adminAccess(current);
+        if (session !== current) return;
+        result = await save(token, values, data);
         saved = true;
-        const updated = await supabase.load(current.token);
+        const updated = await supabase.load(token);
         if (session !== current) return;
         db = updated;
       }
@@ -424,6 +504,7 @@ function register(form, action, save) {
       }
       refreshAdmin();
       renderDeliveries();
+      refreshPointMap();
       message.textContent = result;
     } catch (error) {
       if (session === current) message.textContent = saved
@@ -670,10 +751,37 @@ $("#limpar").addEventListener("click", () => {
   renderDeliveries();
   search.focus();
 });
+async function restoreDashboard() {
+  let role;
+  try { role = localStorage.getItem(rememberedKey); } catch { return; }
+  if (role !== "admin" && role !== "driver") return;
+  selectProfile(role);
+  const submit = $("#login-submit");
+  submit.disabled = true;
+  try {
+    if (role === "admin") {
+      const auth = await supabase.session("admin", "resume");
+      db = await supabase.load(auth.token);
+      showDashboard(role, { name: "Administração" }, {
+        token: auth.token, expiresAt: Date.now() + auth.expiresIn * 1000, remembered: true
+      });
+    } else {
+      db = await supabase.resumeDriver();
+      showDashboard(role, db, { remembered: true });
+    }
+  } catch (error) {
+    if (error.status === 401 || error.status === 403) rememberRole();
+    else $("#login-error").textContent = error.message;
+  } finally {
+    submit.disabled = false;
+  }
+}
+
 if (demo) renderCredentials();
 else {
   $("#example").hidden = true;
   $("#environment").textContent = "Ambiente de testes.";
   $("#dashboard-environment").textContent = "Ambiente de testes conectado ao Supabase. Use dados fictícios.";
   selectProfile("admin");
+  void restoreDashboard();
 }

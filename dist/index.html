@@ -6,7 +6,10 @@
 <title>SICAP | Defesa Civil de Canindé</title>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="painel.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous">
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous" defer></script>
 <script src="supabase.js" defer></script>
+<script src="mapa.js" defer></script>
 <script src="app.js" defer></script>
 </head>
 <body>
@@ -41,6 +44,7 @@
 <input type="hidden" name="role" value="pointer">
 <div id="credentials"></div>
 <label>Senha<input name="password" type="password" required autocomplete="current-password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6"></label>
+<label id="remember-option" class="check-option" hidden><input type="checkbox" name="remember"> Permanecer logado neste dispositivo</label>
 <div class="actions"><button id="login-submit" type="submit">Consultar</button><button id="example" type="button">Preencher conta de exemplo</button></div>
 <p id="login-error" role="alert"></p>
 </form>
@@ -72,6 +76,26 @@
 <div id="route-cards" class="route-cards"></div>
 </section>
 </section>
+<details id="point-map" class="panel profile-section">
+<summary>Mapa dos pontos de abastecimento</summary>
+<div class="map-controls">
+<label id="map-point-option">Comunidade<select id="map-point"></select></label>
+<label id="map-driver-option" hidden>Pipeiro<select id="map-driver"></select></label>
+<label id="map-status-option" hidden>Situação<select id="map-status"><option value="">Todas</option><option value="active">Ativa</option><option value="inactive">Inativa</option><option value="suspended">Suspensa</option></select></label>
+<label id="map-date-option" hidden>Data da entrega<input id="map-date" type="date"></label>
+</div>
+<p id="map-status-text" role="status"></p>
+<div id="map-canvas" aria-label="Mapa de abastecimento"></div>
+<div id="map-point-info"></div>
+<form id="map-edit" hidden>
+<div class="map-controls">
+<label>Latitude<input name="latitude" type="number" step="any" min="-90" max="90" required></label>
+<label>Longitude<input name="longitude" type="number" step="any" min="-180" max="180" required></label>
+</div>
+<div class="actions"><button type="button" id="map-pick" aria-pressed="false">Marcar no mapa</button><button type="submit">Salvar coordenadas</button></div>
+<p id="map-edit-message" role="status"></p>
+</form>
+</details>
 <section id="admin" hidden>
 <div id="admin-tabs" class="profiles admin-tabs" role="tablist" aria-label="Áreas administrativas">
 <button id="tab-communities" type="button" role="tab" aria-controls="area-communities" aria-selected="true">Comunidades</button>
