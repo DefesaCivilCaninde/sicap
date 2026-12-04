@@ -11,6 +11,7 @@ const demo = location.protocol === "file:";
 const dateFormatter = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza" });
 const weekday = new Intl.DateTimeFormat("pt-BR", { weekday: "long", timeZone: "UTC" });
 const dateLabel = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "short", timeZone: "UTC" });
+const populationLabel = new Intl.NumberFormat("pt-BR");
 const login = $("#login-form");
 const assignment = $("#assignment-form");
 const schedule = $("#delivery-form");
@@ -216,6 +217,7 @@ $("#logout").addEventListener("click", () => {
   assignmentSearch.value = "";
   for (const selector of ["#profile-details", "#driver-contacts", "#route-counts", "#route-cards"]) $(selector).replaceChildren();
   $("#profile-name").textContent = "";
+  $("#pointer-population-value").textContent = "";
   for (const form of $("#admin").querySelectorAll("form")) {
     form.reset();
     form.querySelector(".form-message").textContent = "";
@@ -557,6 +559,9 @@ function renderProfile() {
   const account = (pointer ? db.communities : db.drivers).find(item => item.id === session.id);
   $("#profile-role").textContent = pointer ? "Área do apontador" : "Área do pipeiro";
   $("#profile-name").textContent = pointer ? account.contact_name || account.name : account.name;
+  $("#pointer-population").hidden = !pointer;
+  $("#pointer-population-value").textContent = !pointer ? "" : Number.isInteger(account.population)
+    ? populationLabel.format(account.population) : "Não informada";
   $("#profile-details").replaceChildren(...(pointer ? [
     profileFact("Comunidade", account.name),
     profileFact("GCDA", account.gcda_number || "Não cadastrado")

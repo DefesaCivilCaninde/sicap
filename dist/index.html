@@ -50,7 +50,12 @@
 <aside class="notice" id="dashboard-environment"><strong>Ambiente de demonstração.</strong> Use somente dados fictícios. Os cadastros ficam neste navegador.</aside>
 <div class="heading"><h2 id="welcome" tabindex="-1"></h2><button id="logout">Sair</button></div>
 <section id="profile-panel" hidden aria-label="Dados do acesso">
-<div class="profile-banner"><p id="profile-role"></p><h3 id="profile-name"></h3><div id="profile-details" class="profile-details"></div></div>
+<div class="profile-banner">
+<div class="profile-banner-heading">
+<div><p id="profile-role"></p><h3 id="profile-name"></h3></div>
+<div id="pointer-population" class="profile-population" hidden><span>Pessoas cadastradas</span><strong id="pointer-population-value"></strong></div>
+</div>
+<div id="profile-details" class="profile-details"></div></div>
 <section id="pointer-contacts" class="panel profile-section" hidden>
 <h3>Contatos</h3><ul id="driver-contacts"></ul>
 <ul><li><strong>Defesa Civil de Canindé</strong> · <a href="https://caninde.ce.gov.br/secretaria.php?sec=3">Canal da Prefeitura</a></li>

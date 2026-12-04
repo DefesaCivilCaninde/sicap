@@ -97,8 +97,12 @@ select {
 #selection-count { display: block; font-weight: 650; margin-bottom: .45rem; }
 #communities { max-height: 19rem; overflow: auto; }
 .profile-banner { background: var(--sicap-blue); color: white; padding: clamp(1rem, 4vw, 2.2rem); border-radius: .95rem; }
-.profile-banner > p { color: #ffd9b7; font-weight: 750; }
-.profile-banner h3 { font-size: clamp(1.45rem, 4vw, 2.4rem); margin-bottom: .6rem; }
+.profile-banner-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1rem; margin-bottom: .7rem; }
+.profile-banner-heading p { margin: 0; color: #ffd9b7; font-weight: 750; }
+.profile-banner h3 { font-size: clamp(1.45rem, 4vw, 2.4rem); margin-bottom: 0; }
+.profile-population { display: grid; place-content: center; gap: .15rem; width: 7.25rem; min-height: 7.25rem; padding: .5rem; text-align: center; border-radius: .7rem; background: #fff1e3; color: var(--sicap-blue); }
+.profile-population span { font-size: .875rem; font-weight: 650; line-height: 1.2; }
+.profile-population strong { font-size: 1.6rem; line-height: 1.2; }
 .profile-section, #profile-panel { margin-bottom: 1.5rem; }
 .profile-section { margin-top: 1rem; }
 .profile-details, .route-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .65rem; }
