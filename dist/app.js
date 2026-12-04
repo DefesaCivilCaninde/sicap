@@ -1,0 +1,288 @@
+const $ = selector => document.querySelector(selector);
+const digits = value => value.replace(/\D/g, "");
+const plate = value => value.toUpperCase().replace(/[\s-]/g, "");
+const normalize = value => value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+const demoPassword = "Demonstracao123";
+const demoCpfPrefix = "012345";
+const firstName = name => name.trim().split(/\s+/, 1)[0];
+const namePassword = value => value.trim().normalize("NFC").toLocaleLowerCase("pt-BR");
+const storageKey = "defesa-civil-demo-v1";
+const dateFormatter = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza" });
+const weekday = new Intl.DateTimeFormat("pt-BR", { weekday: "long", timeZone: "UTC" });
+const dateLabel = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "short", timeZone: "UTC" });
+const login = $("#login-form");
+const assignment = $("#assignment-form");
+const schedule = $("#delivery-form");
+const search = $("#busca");
+const dateFilter = $("#data");
+let session;
+let db;
+
+function demoData() {
+  const tomorrow = new Date(dateFormatter.format(new Date()) + "T12:00:00Z");
+  tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+  return {
+    communities: [{ id: 1, name: "Lagoa Nova", card: "001234", cpfPrefix: demoCpfPrefix }],
+    drivers: [{ id: 1, name: "João da Silva", phone: "85000000101", plate: "XXX0X01", color: "Branco", communities: [1] }],
+    deliveries: [{ community: 1, driver: 1, date: tomorrow.toISOString().slice(0, 10), hour: "08:00" }]
+  };
+}
+
+try {
+  db = JSON.parse(localStorage.getItem(storageKey)) || demoData();
+} catch {
+  db = demoData();
+}
+
+const originalDemo = db.communities.find(item =>
+  item.id === 1 && item.card === "001234" && item.name === "Lagoa Nova" && item.password === demoPassword
+);
+if (originalDemo && !originalDemo.cpfPrefix) originalDemo.cpfPrefix = demoCpfPrefix;
+for (const account of [...db.communities, ...db.drivers]) delete account.password;
+
+const fields = {
+  pointer: [["card", "Últimos 6 dígitos do cartão G-Pipa", "text", "numeric", 6]],
+  driver: [["phone", "Telefone com DDD", "tel", "tel", 20], ["plate", "Placa do caminhão-pipa", "text", "text", 8]],
+  admin: [["username", "Usuário", "text", "text", 60]]
+};
+
+function renderCredentials() {
+  const controls = fields[login.elements.role.value].map(([name, title, type, inputMode, maxLength]) => {
+    const label = document.createElement("label");
+    const input = document.createElement("input");
+    Object.assign(input, { name, type, inputMode, maxLength, required: true, autocomplete: name === "phone" ? "tel" : "username" });
+    label.append(title, input);
+    return label;
+  });
+  $("#credentials").replaceChildren(...controls);
+  $("#login-error").textContent = "";
+}
+
+function selectProfile(role) {
+  const administrative = role === "admin";
+  login.elements.role.value = role;
+  const password = login.elements.password;
+  password.value = "";
+  password.inputMode = role === "pointer" ? "numeric" : "text";
+  if (role === "pointer") {
+    password.setAttribute("pattern", "[0-9]{6}");
+    password.setAttribute("maxlength", "6");
+  } else {
+    password.removeAttribute("pattern");
+    password.removeAttribute("maxlength");
+  }
+  $("#login").classList.toggle("admin-login", administrative);
+  $("#login").setAttribute("aria-labelledby", administrative ? "admin-title" : "login-title");
+  $("#consult-intro").hidden = administrative;
+  $("#admin-intro").hidden = !administrative;
+  $("#login-submit").textContent = administrative ? "Entrar no SICAP" : "Consultar";
+  $("#switch-admin").textContent = administrative ? "Voltar à consulta" : "Acesso administrativo";
+  $("#consult-heading").textContent = role === "driver" ? "Consulta do pipeiro" : "Consulta do apontador";
+  $("#consult-copy").textContent = role === "driver"
+    ? "Acesse suas carradas com o telefone e a placa cadastrados."
+    : "Acesse a programação da sua comunidade com o Cartão G-Pipa.";
+  for (const button of document.querySelectorAll("[data-profile]")) {
+    button.setAttribute("aria-pressed", String(button.dataset.profile === role));
+  }
+  renderCredentials();
+}
+
+for (const button of document.querySelectorAll("[data-profile]")) {
+  button.addEventListener("click", () => selectProfile(button.dataset.profile));
+}
+$("#switch-admin").addEventListener("click", () => {
+  selectProfile(login.elements.role.value === "admin" ? "pointer" : "admin");
+});
+$("#example").addEventListener("click", () => {
+  const samples = {
+    pointer: { card:"001234", password:demoCpfPrefix },
+    driver: { phone:"85000000101", plate:"XXX0X01", password:"João" },
+    admin: { username:"admin-demo", password:demoPassword }
+  };
+  for (const [key, value] of Object.entries(samples[login.elements.role.value])) login.elements[key].value = value;
+  $("#login-error").textContent = "";
+});
+
+login.addEventListener("submit", event => {
+  event.preventDefault();
+  const values = Object.fromEntries(new FormData(login));
+  const { role, password } = values;
+  const account = {
+    pointer: () => db.communities.find(item => /^[0-9]{6}$/.test(password) && item.card === values.card.trim() && item.cpfPrefix === password),
+    driver: () => db.drivers.find(item => item.phone === digits(values.phone) && item.plate === plate(values.plate) && namePassword(firstName(item.name)) === namePassword(password)),
+    admin: () => values.username.trim() === "admin-demo" && password === demoPassword && { name: "Administração" }
+  }[role]();
+  if (!account) {
+    $("#login-error").textContent = "Confira os dados de acesso e tente novamente.";
+    return;
+  }
+  session = { role, id: account.id };
+  login.elements.password.value = "";
+  $("#login").hidden = true;
+  $("#dashboard").hidden = false;
+  $("#admin").hidden = role !== "admin";
+  $("#welcome").textContent = account.name;
+  if (role === "admin") refreshAdmin();
+  renderDeliveries();
+  $("#welcome").focus();
+});
+
+$("#logout").addEventListener("click", () => {
+  session = undefined;
+  $("#dashboard").hidden = true;
+  $("#admin").hidden = true;
+  $("#entregas").replaceChildren();
+  search.value = "";
+  dateFilter.value = "";
+  for (const form of $("#admin").querySelectorAll("form")) {
+    form.reset();
+    form.querySelector(".form-message").textContent = "";
+  }
+  $("#login").hidden = false;
+  renderCredentials();
+  $("#credentials input").focus();
+});
+
+function fillOptions(select, items, placeholder) {
+  const previous = select.value;
+  select.replaceChildren(new Option(placeholder, ""), ...items.map(item => new Option(item.name, item.id)));
+  if (items.some(item => String(item.id) === previous)) select.value = previous;
+}
+
+function renderAssignments() {
+  const selected = db.drivers.find(item => item.id === Number(assignment.elements.driver.value));
+  $("#communities").replaceChildren(...db.communities.map(community => {
+    const label = document.createElement("label");
+    const input = document.createElement("input");
+    Object.assign(input, { type: "checkbox", name: "communities", value: community.id,
+      checked: Boolean(selected?.communities.includes(community.id)), disabled: !selected });
+    label.append(input, community.name);
+    return label;
+  }));
+}
+
+function renderSchedulingDrivers() {
+  const community = Number(schedule.elements.community.value);
+  fillOptions(schedule.elements.driver, db.drivers.filter(driver => driver.communities.includes(community)), "Selecione o pipeiro");
+}
+
+function refreshAdmin() {
+  fillOptions(assignment.elements.driver, db.drivers, "Selecione o pipeiro");
+  fillOptions(schedule.elements.community, db.communities, "Selecione a comunidade");
+  renderAssignments();
+  renderSchedulingDrivers();
+}
+
+assignment.elements.driver.addEventListener("change", renderAssignments);
+schedule.elements.community.addEventListener("change", renderSchedulingDrivers);
+
+function register(form, action) {
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    if (session?.role !== "admin") return;
+    const message = form.querySelector(".form-message");
+    const data = new FormData(form);
+    const updated = structuredClone(db);
+    try {
+      const result = action(updated, Object.fromEntries(data), data);
+      localStorage.setItem(storageKey, JSON.stringify(updated));
+      db = updated;
+      if (form !== assignment) form.reset();
+      refreshAdmin();
+      renderDeliveries();
+      message.textContent = result;
+    } catch (error) {
+      message.textContent = error instanceof DOMException ? "Não foi possível salvar neste navegador." : error.message;
+    }
+  });
+}
+
+const nextId = list => Math.max(0, ...list.map(item => item.id)) + 1;
+
+register($("#community-form"), (updated, values) => {
+  const name = values.name.trim();
+  if (!name) throw new Error("Informe o nome da comunidade.");
+  if (!/^[0-9]{6}$/.test(values.cpfPrefix)) throw new Error("Informe exatamente os seis primeiros dígitos do CPF.");
+  const existing = updated.communities.find(item => item.card === values.card);
+  if (existing && !existing.cpfPrefix && normalize(existing.name) === normalize(name)) {
+    existing.cpfPrefix = values.cpfPrefix;
+    return "Acesso do apontador atualizado.";
+  }
+  if (updated.communities.some(item => normalize(item.name) === normalize(name))) throw new Error("Já existe uma comunidade com esse nome.");
+  if (updated.communities.some(item => item.card === values.card)) throw new Error("Esses seis dígitos já identificam outra conta.");
+  updated.communities.push({ id: nextId(updated.communities), name, card: values.card, cpfPrefix: values.cpfPrefix });
+  return "Comunidade e acesso cadastrados.";
+});
+
+register($("#driver-form"), (updated, values) => {
+  const phone = digits(values.phone);
+  const vehiclePlate = plate(values.plate);
+  const name = values.name.trim();
+  const color = values.color.trim();
+  if (!name || !color) throw new Error("Preencha o nome e a cor do veículo.");
+  if (!/^[1-9]\d{9,10}$/.test(phone)) throw new Error("Informe um telefone com DDD e 10 ou 11 dígitos.");
+  if (!/^[A-Z]{3}\d[A-Z0-9]\d{2}$/.test(vehiclePlate)) throw new Error("Confira a placa do caminhão-pipa.");
+  if (updated.drivers.some(item => item.phone === phone && item.plate === vehiclePlate)) throw new Error("Já existe um acesso com esse telefone e placa.");
+  updated.drivers.push({ id: nextId(updated.drivers), name, phone, plate: vehiclePlate, color, communities: [] });
+  return "Pipeiro cadastrado.";
+});
+
+register(assignment, (updated, values, data) => {
+  const driver = updated.drivers.find(item => item.id === Number(values.driver));
+  if (!driver) throw new Error("Selecione um pipeiro.");
+  driver.communities = data.getAll("communities").map(Number);
+  return "Localidades salvas. As carradas já agendadas continuam atribuídas ao pipeiro.";
+});
+
+register(schedule, (updated, values) => {
+  const driver = Number(values.driver);
+  const community = Number(values.community);
+  if (!updated.drivers.find(item => item.id === driver)?.communities.includes(community)) throw new Error("Vincule o pipeiro à comunidade antes de agendar.");
+  if (updated.deliveries.some(item => item.driver === driver && item.date === values.date && item.hour === values.hour)) throw new Error("O pipeiro já tem uma carrada nesse horário.");
+  updated.deliveries.push({ driver, community, date: values.date, hour: values.hour });
+  return "Carrada agendada.";
+});
+
+function renderDeliveries() {
+  const list = $("#entregas");
+  list.replaceChildren();
+  if (!session) return;
+  const query = normalize(search.value);
+  const deliveries = db.deliveries.filter(item =>
+    session.role === "admin" || (session.role === "pointer" ? item.community === session.id : item.driver === session.id)
+  ).map(item => ({
+    ...item, driver: db.drivers.find(driver => driver.id === item.driver),
+    community: db.communities.find(community => community.id === item.community)
+  })).filter(item =>
+    (!dateFilter.value || item.date === dateFilter.value) &&
+    [item.community.name, item.driver.name, item.driver.plate].some(value => normalize(value).includes(query))
+  ).sort((a, b) => (a.date + a.hour).localeCompare(b.date + b.hour));
+  $("#total").textContent = deliveries.length === 1 ? "1 carrada" : deliveries.length + " carradas";
+  if (!deliveries.length) {
+    const empty = document.createElement("p");
+    empty.className = "empty";
+    empty.textContent = "Nenhuma carrada encontrada.";
+    list.append(empty);
+  }
+  for (const item of deliveries) {
+    const card = $("#cartao").content.cloneNode(true);
+    const date = new Date(item.date + "T12:00:00Z");
+    const time = card.querySelector("time");
+    time.dateTime = item.date + "T" + item.hour;
+    time.textContent = dateLabel.format(date).replace(".", "");
+    const content = { ".weekday": weekday.format(date), ".hour": item.hour, "h3": item.community.name,
+      ".driver": item.driver.name, ".phone": item.driver.phone, ".plate": item.driver.plate, ".color": item.driver.color };
+    for (const [selector, value] of Object.entries(content)) card.querySelector(selector).textContent = value;
+    list.append(card);
+  }
+}
+
+search.addEventListener("input", renderDeliveries);
+dateFilter.addEventListener("input", renderDeliveries);
+$("#limpar").addEventListener("click", () => {
+  search.value = "";
+  dateFilter.value = "";
+  renderDeliveries();
+  search.focus();
+});
+renderCredentials();
