@@ -828,11 +828,12 @@ async function restoreDashboard() {
   }
 }
 
-if (demo) renderCredentials();
-else {
+if (demo) {
+  $("#environment").hidden = false;
+  $("#dashboard-environment").hidden = false;
+  renderCredentials();
+} else {
   $("#example").hidden = true;
-  $("#environment").textContent = "Ambiente de testes.";
-  $("#dashboard-environment").textContent = "Ambiente de testes conectado ao Supabase. Use dados fictícios.";
   selectProfile("admin");
   void restoreDashboard();
 }

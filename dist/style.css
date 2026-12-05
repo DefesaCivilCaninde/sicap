@@ -65,7 +65,7 @@ a { color: #264797; text-underline-offset: .18em; }
   color: #694012;
   font-size: .875rem;
 }
-#dashboard { padding-top: .5rem; }
+#dashboard { padding-top: clamp(1rem, 3vw, 1.5rem); }
 .heading, .filters { display: flex; align-items: center; gap: .85rem; }
 .heading { justify-content: space-between; margin-bottom: .9rem; flex-wrap: wrap; }
 .heading h2 { font-size: clamp(1.4rem, 4vw, 1.85rem); line-height: 1.2; letter-spacing: -.025em; }
